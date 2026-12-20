@@ -1,0 +1,506 @@
+// کارزار سه‌بعدی — جهان: باغ ایرانی، حوض، پل‌ها، برج‌ها و ارگ ایرانی (ساخته‌شده با کد)
+import * as THREE from 'three';
+import { toon, toonify, addOutline } from './style3d.js';
+import * as ART from './artimg.js';
+
+export const TEAM = [
+  { main: '#14a6a0', dark: '#0a5a5e', light: '#8ff0e6' },
+  { main: '#c8393a', dark: '#6c1a1b', light: '#ffab98' }
+];
+const KZ = globalThis.KZ;
+export const toX = x => x - KZ.AW / 2, toZ = y => y - KZ.AH / 2;
+
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
+  return t;
+}
+function rnd(seed) { let a = seed | 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------- بافت‌ها ----------
+export const TEX = {};
+function imgTex(name, rep) { const t = new THREE.Texture(ART.get('tex', name)); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); t.anisotropy = 8; t.needsUpdate = true; return t; }
+function makeTextures() {
+  TEX.brick = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#b06e3e'; g.fillRect(0, 0, w, h); const R = rnd(3);
+    for (let y = 0, r = 0; y < h; y += 16, r++) for (let x = (r % 2) * 16 - 16; x < w; x += 32) {
+      const v = 0.85 + R() * 0.3; g.fillStyle = `rgb(${190 * v | 0},${118 * v | 0},${70 * v | 0})`; g.fillRect(x + 1, y + 1, 30, 14);
+    }
+    g.fillStyle = 'rgba(80,40,15,.18)'; for (let i = 0; i < 400; i++) g.fillRect(R() * w, R() * h, 2, 2);
+  }, [2, 2]);
+  TEX.tile = canvasTex(256, 64, (g, w, h) => {
+    g.fillStyle = '#137c8b'; g.fillRect(0, 0, w, h);
+    for (let x = 16; x < w; x += 32) {
+      g.fillStyle = '#f4ecd4'; g.beginPath(); g.moveTo(x, 8); g.lineTo(x + 12, 32); g.lineTo(x, 56); g.lineTo(x - 12, 32); g.closePath(); g.fill();
+      g.fillStyle = '#1f4f9c'; g.beginPath(); g.arc(x, 32, 5, 0, 7); g.fill();
+      g.fillStyle = '#e9b949'; g.beginPath(); g.arc(x + 16, 32, 4, 0, 7); g.fill();
+    }
+    g.fillStyle = '#e9b949'; g.fillRect(0, 0, w, 4); g.fillRect(0, h - 4, w, 4);
+  }, [4, 1]);
+  TEX.stone = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#d8ccb0'; g.fillRect(0, 0, w, h); const R = rnd(9);
+    for (let y = 0; y < h; y += 32) for (let x = 0; x < w; x += 48) { const v = 0.9 + R() * 0.15; g.fillStyle = `rgb(${216 * v | 0},${204 * v | 0},${176 * v | 0})`; g.fillRect(x + 2, y + 2, 44, 28); }
+  }, [1, 1]);
+  if (ART.has('tex', 'tile')) TEX.tile = imgTex('tile', [4, 1]);
+  if (ART.has('tex', 'stone')) TEX.stone = imgTex('stone', [1, 1]);
+  TEX.dome = canvasTex(256, 256, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#7fe8e4'); gr.addColorStop(1, '#0d6f7a'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 3;
+    for (let x = 0; x < w; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+    g.fillStyle = 'rgba(233,185,73,.9)'; for (let y = 24; y < h; y += 48) for (let x = 16; x < w; x += 32) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
+  }, [1, 1]);
+}
+
+function waterTex() {
+  return canvasTex(256, 256, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#26c2cf'); gr.addColorStop(0.5, '#1aa7bb'); gr.addColorStop(1, '#24bccb'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const R = rnd(5); g.lineJoin = 'round';
+    for (let i = 0; i < 60; i++) {
+      const x = R() * w, y = R() * h, r = 9 + R() * 15, pts = []; for (let k = 0; k < 7; k++) { const a = k / 7 * 6.283 + R() * 0.4, rr = r * (0.7 + R() * 0.5); pts.push([Math.cos(a) * rr, Math.sin(a) * rr]); }
+      g.strokeStyle = 'rgba(225,255,255,' + (0.25 + R() * 0.3) + ')'; g.lineWidth = 1.6 + R() * 2;
+      for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) { g.beginPath(); pts.forEach((p, k) => k ? g.lineTo(x + dx + p[0], y + dy + p[1]) : g.moveTo(x + dx + p[0], y + dy + p[1])); g.closePath(); g.stroke(); }
+    }
+  }, [3, 0.6]);
+}
+// ---------- زمین باغ (نقاشی‌شده با کد) ----------
+function rrect(g, x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); }
+function paintGrass(g, W, H, R, dark) {
+  const base = dark ? ['#3f8a2e', '#46932f'] : ['#5db53a', '#66bf41'];
+  for (let y = 0; y < H; y += 128) { g.fillStyle = base[(y / 128) % 2]; g.fillRect(0, y, W, 128); }
+  for (let i = 0; i < W * H / 9000; i++) {
+    const x = R() * W, y = R() * H, r = 30 + R() * 110, lt = R() < 0.55;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, lt ? 'rgba(190,240,110,.17)' : 'rgba(20,80,20,.15)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  g.lineCap = 'round';
+  for (let i = 0; i < W * H / 170; i++) {
+    const x = R() * W, y = R() * H, l = 4 + R() * 8, a = -1.57 + (R() - 0.5) * 1.0, c = R();
+    g.strokeStyle = c < 0.4 ? 'rgba(30,95,25,.45)' : c < 0.82 ? 'rgba(125,205,70,.5)' : 'rgba(210,248,145,.6)';
+    g.lineWidth = 1.5 + R() * 1.2; g.beginPath(); g.moveTo(x, y);
+    g.quadraticCurveTo(x + 2.5, y + Math.sin(a) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+  for (let i = 0; i < W * H / 9000; i++) {
+    const x = R() * W, y = R() * H, col = ['#fff8e8', '#ffe066', '#ffc0dc', '#ffffff'][(R() * 4) | 0];
+    g.fillStyle = col; for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(x + Math.cos(k * 1.26) * 2.6, y + Math.sin(k * 1.26) * 2.6, 1.9, 0, 7); g.fill(); }
+    g.fillStyle = '#e9a020'; g.beginPath(); g.arc(x, y, 1.4, 0, 7); g.fill();
+  }
+}
+// تصویر بافت (هوش مصنوعی) را آینه‌ای ۲×۲ می‌کند تا درز تکرار دیده نشود
+function mirrorPat(g, img, scale) {
+  const w = img.width, h = img.height, c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const x = c.getContext('2d');
+  for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { x.save(); x.translate(sx < 0 ? w * 2 : 0, sy < 0 ? h * 2 : 0); x.scale(sx, sy); x.drawImage(img, 0, 0); x.restore(); }
+  const p = g.createPattern(c, 'repeat'); if (p.setTransform) p.setTransform(new DOMMatrix().scale(scale)); return p;
+}
+
+// نقشه‌ی نرمال از روی همان نقاشی زمین: آجرها، لبه‌ها و چمن زیر آفتاب برجسته دیده می‌شوند
+function normalFromCanvas(src, strength) {
+  const w = src.width, h = src.height, sd = src.getContext('2d').getImageData(0, 0, w, h).data, H = new Float32Array(w * h);
+  for (let i = 0, j = 0; i < H.length; i++, j += 4) H[i] = (sd[j] * 0.3 + sd[j + 1] * 0.59 + sd[j + 2] * 0.11) / 255;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const cx = c.getContext('2d'), out = cx.createImageData(w, h), o = out.data;
+  for (let y = 0; y < h; y++) {
+    const y0 = y > 0 ? y - 1 : y, y1 = y < h - 1 ? y + 1 : y;
+    for (let x = 0; x < w; x++) {
+      const x0 = x > 0 ? x - 1 : x, x1 = x < w - 1 ? x + 1 : x;
+      const dx = (H[y0 * w + x1] + 2 * H[y * w + x1] + H[y1 * w + x1]) - (H[y0 * w + x0] + 2 * H[y * w + x0] + H[y1 * w + x0]);
+      const dy = (H[y1 * w + x0] + 2 * H[y1 * w + x] + H[y1 * w + x1]) - (H[y0 * w + x0] + 2 * H[y0 * w + x] + H[y0 * w + x1]);
+      let nx = -dx * strength, ny = dy * strength, nz = 1; const l = 1 / Math.hypot(nx, ny, nz); nx *= l; ny *= l; nz *= l;
+      const k = (y * w + x) * 4; o[k] = (nx * 0.5 + 0.5) * 255; o[k + 1] = (ny * 0.5 + 0.5) * 255; o[k + 2] = (nz * 0.5 + 0.5) * 255; o[k + 3] = 255;
+    }
+  }
+  cx.putImageData(out, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; return t;
+}
+function groundTexture() {
+  const S = 96, k = S / 64, W = KZ.AW * S, H = KZ.AH * S; // وضوح ۱٫۵ برابر برای زمین تیز
+  return canvasTex(W, H, (g) => {
+    const R = rnd(1405);
+    if (ART.has('tex', 'grass')) { g.fillStyle = mirrorPat(g, ART.get('tex', 'grass'), 0.85 * k); g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(118,186,72,.30)'; g.fillRect(0, 0, W, H); const R2 = rnd(77); for (let i = 0; i < 40; i++) { const x = R2() * W, y = R2() * H, r = 80 + R2() * 160, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, R2() < 0.5 ? 'rgba(255,255,200,.10)' : 'rgba(0,40,0,.10)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); } }
+    else paintGrass(g, W, H, R);
+    const B = KZ.BR, rects = [[B[0] - 1, 4.5, 2, KZ.AH - 9], [B[1] - 1, 4.5, 2, KZ.AH - 9], [B[0] - 1, 5.6, B[1] - B[0] + 2, 1.8], [B[0] - 1, KZ.AH - 7.4, B[1] - B[0] + 2, 1.8], [8, 0.3, 2, 5.8], [8, KZ.AH - 6.1, 2, 5.8]];
+    // سایه‌ی نرم دور مسیر روی چمن
+    g.save(); g.shadowColor = 'rgba(15,45,8,.6)'; g.shadowBlur = 26 * k; g.fillStyle = '#7a6040';
+    for (const [x, y, w, h] of rects) { rrect(g, (x - 0.14) * S, (y - 0.14) * S, (w + 0.28) * S, (h + 0.28) * S, 12); g.fill(); }
+    g.restore();
+    // لبه‌ی سنگی کرم
+    for (const [x, y, w, h] of rects) { g.fillStyle = '#efe2c2'; rrect(g, (x - 0.14) * S, (y - 0.14) * S, (w + 0.28) * S, (h + 0.28) * S, 12); g.fill(); g.strokeStyle = 'rgba(120,90,50,.45)'; g.lineWidth = 2; g.stroke(); }
+    // آجرفرش حصیری با رنگ‌های گرم متنوع و لبه‌ی برجسته
+    for (const [x, y, w, h] of rects) {
+      g.save(); rrect(g, x * S, y * S, w * S, h * S, 6); g.clip();
+      g.fillStyle = '#8c5530'; g.fillRect(x * S, y * S, w * S, h * S);
+      const q = S / 2;
+      if (ART.has('tex', 'path')) { g.fillStyle = mirrorPat(g, ART.get('tex', 'path'), 0.17 * k); g.fillRect(x * S, y * S, w * S, h * S); g.globalCompositeOperation = 'multiply'; g.fillStyle = '#fff2e0'; g.fillRect(x * S, y * S, w * S, h * S); g.globalCompositeOperation = 'source-over'; } else for (let yy = Math.floor(y * 2) / 2; yy < y + h; yy += 0.5) for (let xx = Math.floor(x * 2) / 2; xx < x + w; xx += 0.5) {
+        const hz = ((Math.round(xx * 2) + Math.round(yy * 2)) % 2) === 0, px = xx * S, py = yy * S;
+        for (let k = 0; k < 2; k++) {
+          const v = 0.82 + R() * 0.3, bx = hz ? px + 1.5 : px + k * q / 2 + 1.5, by = hz ? py + k * q / 2 + 1.5 : py + 1.5, bw = hz ? q - 3 : q / 2 - 3, bh = hz ? q / 2 - 3 : q - 3;
+          g.fillStyle = `rgb(${226 * v | 0},${150 * v | 0},${92 * v | 0})`; rrect(g, bx, by, bw, bh, 3); g.fill();
+          g.fillStyle = 'rgba(255,235,200,.28)'; g.fillRect(bx + 1, by + 1, bw - 2, 2.2);
+          g.fillStyle = 'rgba(70,30,10,.22)'; g.fillRect(bx + 1, by + bh - 2.4, bw - 2, 2.2);
+        }
+      }
+      // سایش وسط مسیر
+      const cx = (x + w / 2) * S, cy = (y + h / 2) * S, wr = Math.max(w, h) * S * 0.6;
+      const gr = g.createRadialGradient(cx, cy, 0, cx, cy, wr); gr.addColorStop(0, 'rgba(255,230,180,.16)'); gr.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = gr; g.fillRect(x * S, y * S, w * S, h * S);
+      g.restore();
+    }
+    // جای باغچه‌ها (زیر بوته‌های سه‌بعدی): خاک تیره
+    for (const [x, y, w, h] of BEDS) { g.save(); g.shadowColor = 'rgba(10,30,5,.6)'; g.shadowBlur = 18; g.fillStyle = '#4a3420'; rrect(g, (x - 0.12) * S, (y - 0.12) * S, (w + 0.24) * S, (h + 0.24) * S, 10); g.fill(); g.restore(); }
+    g.setLineDash([14, 10]); g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 3; g.strokeRect(0.15 * S, (KZ.P1 + 0.55) * S, (KZ.AW - 0.3) * S, (KZ.AH - KZ.P1 - 0.7) * S); g.setLineDash([]);
+  });
+}
+const BEDS = [[5.6, 9, 2.4, 3.2], [10, 9, 2.4, 3.2], [5.6, 32 - 12.2, 2.4, 3.2], [10, 32 - 12.2, 2.4, 3.2]];
+// باغچه‌ی برجسته: لبه‌ی سنگی، پرچین کوتاه، بوته و گل‌های رنگی (همه با نمونه‌سازی برای سرعت)
+function buildBeds(scene) {
+  const curbs = new THREE.Group(), R = rnd(77);
+  const bush = new THREE.IcosahedronGeometry(0.2, 2), flower = new THREE.IcosahedronGeometry(0.07, 0);
+  { const p = bush.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const h = Math.sin(v.x * 41.3 + v.y * 17.1) * Math.cos(v.z * 37.7 - v.y * 23.9); v.multiplyScalar(0.86 + 0.22 * h); p.setXYZ(i, v.x, v.y, v.z); } bush.computeVertexNormals(); } // بوته‌ی ناصاف برگ‌دار به‌جای توپ صاف
+  const bushM = toon(new THREE.MeshStandardMaterial({ color: '#2f8f3a' }), 1.2), flM = toon(new THREE.MeshStandardMaterial({ color: '#ffffff' }), 1);
+  const nB = BEDS.length * 180, nF = BEDS.length * 340;
+  const bI = new THREE.InstancedMesh(bush, bushM, nB), fI = new THREE.InstancedMesh(flower, flM, nF);
+  const cols = ['#e8304a', '#ff7eb6', '#fff6e8', '#c8183a', '#ffd84a', '#ff9a5a'].map(c => new THREE.Color(c));
+  const shade = [new THREE.Color('#3f8f35'), new THREE.Color('#4fa23d'), new THREE.Color('#357d2e'), new THREE.Color('#5fb247')], hedge = [new THREE.Color('#1f6a2a'), new THREE.Color('#25742f')];
+  let ib = 0, iff = 0; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
+  const put = (px, pz, sc, sy, col, py) => { if (ib >= nB) return false; v.set(px, py, pz); s.set(sc, sc * sy, sc); q.setFromEuler(new THREE.Euler(0, R() * 6, 0)); m4.compose(v, q, s); bI.setMatrixAt(ib, m4); bI.setColorAt(ib, col); ib++; return true; };
+  for (const [x, y, w, h] of BEDS) {
+    const cx = toX(x + w / 2), cz = toZ(y + h / 2);
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.24, h + 0.3), ART.has('tex', 'tile') ? M.tile : M.rim); curb.position.set(cx, 0.1, cz); curbs.add(curb);
+    const soil = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, h), M.soil); soil.position.set(cx, 0.21, cz); curbs.add(soil);
+    // پرچین شمشاد تیره و هم‌قد دور باغچه (باغ ایرانی)
+    const per = 2 * (w + h), step = 0.17;
+    for (let t = 0; t < per; t += step) {
+      let gx, gy; if (t < w) { gx = t; gy = 0; } else if (t < w + h) { gx = w; gy = t - w; } else if (t < 2 * w + h) { gx = w - (t - w - h); gy = h; } else { gx = 0; gy = h - (t - 2 * w - h); }
+      gx = Math.min(w - 0.13, Math.max(0.13, gx)); gy = Math.min(h - 0.13, Math.max(0.13, gy));
+      put(toX(x + gx), toZ(y + gy), 0.78 + R() * 0.12, 0.9, hedge[(R() * 2) | 0], 0.28);
+    }
+    // بوته‌های گل سرخ درون، با پراکندگی ناهموار
+    for (let i = 0; i < 95; i++) {
+      const gx = 0.38 + R() * (w - 0.76), gy = 0.38 + R() * (h - 0.76), sc = 0.95 + R() * 0.6;
+      const px = toX(x + gx), pz = toZ(y + gy); if (!put(px, pz, sc, 0.8, shade[(R() * 4) | 0], 0.27 + R() * 0.05)) break;
+      const kn = R() < 0.85 ? 1 + ((R() * 3) | 0) : 0, col = cols[(R() * cols.length) | 0];   // هر بوته یک رنگ گل، چند گل
+      for (let k = 0; k < kn && iff < nF; k++) { const a = R() * 6.28, r = (0.05 + R() * 0.12) * sc; v.set(px + Math.cos(a) * r, 0.42 + sc * 0.1 + R() * 0.05, pz + Math.sin(a) * r); s.setScalar(0.9 + R() * 0.55); m4.compose(v, q, s); fI.setMatrixAt(iff, m4); fI.setColorAt(iff, col); iff++; }
+    }
+  }
+  bI.count = ib; fI.count = iff; bI.castShadow = true; bI.receiveShadow = true;
+  stylize(shadowAll(curbs)); scene.add(curbs); scene.add(bI); scene.add(fI);
+  addOutline(bI, 0.003);
+}
+
+// ---------- سازه‌ها ----------
+const M = {};
+function mats() {
+  M.brick = new THREE.MeshStandardMaterial({ map: TEX.brick, roughness: 0.9 });
+  M.tile = new THREE.MeshStandardMaterial({ map: TEX.tile, roughness: 0.4, metalness: 0.05 });
+  M.stone = new THREE.MeshStandardMaterial({ map: TEX.stone, roughness: 0.85 });
+  M.dome = new THREE.MeshStandardMaterial({ map: TEX.dome, roughness: 0.25, metalness: 0.15 });
+  M.gold = new THREE.MeshStandardMaterial({ color: '#e9b949', roughness: 0.3, metalness: 0.8 });
+  M.wood = new THREE.MeshStandardMaterial({ color: '#5a3a1c', roughness: 0.9 });
+  M.dark = new THREE.MeshStandardMaterial({ color: '#2a1608', roughness: 1 });
+  M.rim = new THREE.MeshStandardMaterial({ color: '#efe4c8', roughness: 0.7 });
+  M.cypress = toon(new THREE.MeshStandardMaterial({ color: '#2a7d3c' }), 1.1);
+  M.soil = new THREE.MeshStandardMaterial({ color: '#4a3420', roughness: 1 });
+  M.team = TEAM.map(t => new THREE.MeshStandardMaterial({ color: t.main, roughness: 0.6, side: THREE.DoubleSide }));
+}
+function shadowAll(o) { o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } }); return o; }
+export function stylize(o, w) { toonify(o, 1.25); addOutline(o, w || 0.0032); return o; }
+
+function crenels(r, y, n, size) {
+  const g = new THREE.Group();
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; const b = new THREE.Mesh(new THREE.BoxGeometry(size, size * 1.1, size * 0.7), M.brick); b.position.set(Math.cos(a) * r, y, Math.sin(a) * r); b.rotation.y = -a; g.add(b); }
+  return g;
+}
+export function makeFlag(side, h) {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, h, 6), M.wood); pole.position.y = h / 2; g.add(pole);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), M.gold); ball.position.y = h; g.add(ball);
+  const geo = new THREE.PlaneGeometry(0.8, 0.45, 8, 2); geo.translate(0.4, 0, 0);
+  const cloth = new THREE.Mesh(geo, M.team[side]); cloth.position.y = h - 0.3; g.add(cloth);
+  g.userData.cloth = cloth; g.userData.base = geo.attributes.position.array.slice();
+  return g;
+}
+export function waveFlag(f, t) {
+  const p = f.userData.cloth.geometry.attributes.position, b = f.userData.base;
+  for (let i = 0; i < p.count; i++) { const x = b[i * 3]; p.array[i * 3 + 2] = Math.sin(t * 5 + x * 5) * 0.08 * x; }
+  p.needsUpdate = true;
+}
+
+// ---------- بناهای KayKit (CC0، Kay Lousberg) با رنگ‌آمیزی ایرانی: سنگ گرم کاهگلی، آبیِ تیم ← فیروزه‌ای ----------
+let KK = null;
+export function setKK(a) { if (/[?&]old=1/.test(location.search)) return; KK = a && a.kk_tower_A_blue ? a : null; }
+const kkMats = new Map();
+function kkMat(src) {
+  if (kkMats.has(src.name)) return kkMats.get(src.name);
+  let m = src;
+  if (src.map && src.map.image) {
+    const img = src.map.image, c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) {
+      const r = p[i], gg = p[i + 1], b = p[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+      if (b > r + 25 && b >= gg) { const l = (r + gg + b) / 3; p[i] = l * 0.25; p[i + 1] = Math.min(255, l * 1.25 + 30); p[i + 2] = Math.min(255, l * 1.1 + 20); } // آبی → فیروزه‌ای
+      else if (mx - mn < 22) { p[i] = Math.min(255, r * 1.12 + 46); p[i + 1] = Math.min(255, gg * 1.06 + 34); p[i + 2] = Math.min(255, b * 0.9 + 18); } // سنگ خاکستری → سنگ روشن گرم
+    }
+    g.putImageData(d, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.wrapS = src.map.wrapS; t.wrapT = src.map.wrapT; t.magFilter = src.map.magFilter; t.minFilter = src.map.minFilter;
+    m = src.clone(); m.map = t;
+  }
+  kkMats.set(src.name, m); return m;
+}
+export function kkObj(key) {
+  const a = KK && KK[key]; if (!a) return null;
+  const o = a.scene.clone(true); o.traverse(c => { if (c.isMesh) c.material = kkMat(c.material); }); return o;
+}
+export function hasKK() { return !!KK; }
+// ---------- سازه‌های نقاشی‌گونه (Hunyuan3D-2 از روی طرح مفهومی): models/b_tower.glb و b_citadel.glb ----------
+let BLD = null;
+export function setBLD(a) { if (/[?&]old=1/.test(location.search)) return; BLD = a && a.b_tower && a.b_citadel ? a : null; }
+const bldMats = new Map();
+// سپاه سرخ: کاشی و گنبد فیروزه‌ای بافت → لاجوردی/سرخ؛ سپاه فیروزه‌ای دست‌نخورده
+function bldMat(src, side) {
+  const key = src.uuid + '|' + side; if (bldMats.has(key)) return bldMats.get(key);
+  const m = src.clone(); m.roughness = 0.78; m.metalness = 0.02;
+  if (side && src.map && src.map.image) {
+    const img = src.map.image, c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) {
+      const r = p[i], gg = p[i + 1], b = p[i + 2];
+      if (gg > r + 18 && b > r + 10) { const l = (gg + b) / 2, k = Math.min(1, (Math.min(gg, b) - r) / 60); p[i] = r + (Math.min(255, l * 1.12) - r) * k; p[i + 1] = gg + (l * 0.28 - gg) * k; p[i + 2] = b + (l * 0.3 - b) * k; }
+    }
+    g.putImageData(d, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = src.map.flipY; t.anisotropy = 8; m.map = t;
+  }
+  if (m.map) { m.map.anisotropy = 8; if (m.emissive) { m.emissive.setScalar(1); m.emissiveMap = m.map; m.emissiveIntensity = 0.18; } }
+  bldMats.set(key, m); return m;
+}
+// سازه‌ی نقاشی‌گونه‌ی دیگر (مثل سربازخانه) با همان رنگ‌آمیزی سپاه؛ اگر مدلش نیامده null
+export function bldBuilding(key, side) { return BLD && BLD[key] ? bldObj(key, side) : null; }
+function bldObj(key, side) { const o = BLD[key].scene.clone(true); o.traverse(c => { if (c.isMesh) { c.material = bldMat(c.material, side); c.castShadow = true; c.receiveShadow = true; } }); return o; }
+// بلندترین سطح تخت نزدیک نقطه (برای جای کماندار روی بام)
+function flatTop(o, x, z) {
+  o.updateMatrixWorld(true); const rc = new THREE.Raycaster(new THREE.Vector3(x, 40, z), new THREE.Vector3(0, -1, 0));
+  const h = rc.intersectObject(o, true).find(h => h.face && Math.abs(h.face.normal.clone().transformDirection(h.object.matrixWorld).y) > 0.7);
+  return h ? h.point.y : null;
+}
+// گنبد برج از دوربین بالا مثل کاسه دیده می‌شد و کماندار را می‌پوشاند: وجه‌های گنبد (بالای کنگره و درون حلقه‌ی دیوار) حذف و کف سنگی جایش
+const domeCut = new Map(); let capMat = null;
+function cutDome(o, yK, rK) {
+  const box = new THREE.Box3().setFromObject(o), H = box.max.y - box.min.y, cy = box.min.y + H * yK, cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2, R = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 * rK;
+  o.traverse(m => {
+    if (!m.isMesh || !m.geometry.index) return; let g = domeCut.get(m.geometry.uuid);
+    if (!g) {
+      g = m.geometry.clone(); const p = g.attributes.position, idx = g.index.array, keep = [];
+      for (let i = 0; i < idx.length; i += 3) { let dome = true; for (let k = 0; k < 3 && dome; k++) { const v = idx[i + k]; dome = p.getY(v) > cy && Math.hypot(p.getX(v) - cx, p.getZ(v) - cz) < R; } if (!dome) keep.push(idx[i], idx[i + 1], idx[i + 2]); }
+      g.setIndex(keep); domeCut.set(m.geometry.uuid, g);
+    }
+    m.geometry = g;
+  });
+  return { box, H, cx, cz, half: Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 };
+}
+function bTower(side) {
+  const g = new THREE.Group(), o = bldObj('b_tower', side), c = cutDome(o, 0.62, 0.54);
+  const S = 3.3 / (c.half * 2); o.scale.setScalar(S); o.rotation.y = side ? Math.PI : 0; g.add(o);
+  const f = side ? -1 : 1, H = c.H * S, capY = c.box.min.y * S + H * 0.655, pr = c.half * 0.62 * S;
+  if (!capMat) { capMat = M.stone.clone(); capMat.color = new THREE.Color('#e8d4ae'); capMat.roughness = 0.9; }
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr, 0.08, 20), capMat); cap.position.set(0, capY - 0.04, 0); cap.receiveShadow = true; g.add(cap);
+  g.userData.topY = capY; g.userData.archerAt = new THREE.Vector3(0, capY, 0.12 * f);
+  const flag = makeFlag(side, 1.2); flag.position.set(-pr * 0.75, capY, -pr * 0.6 * f); g.add(flag); g.userData.flag = flag;
+  return g;
+}
+function bCitadel(side) {
+  const g = new THREE.Group(), o = bldObj('b_citadel', side);
+  const b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3()), S = 4.5 / Math.max(sz.x, sz.z);
+  o.scale.setScalar(S); o.rotation.y = side ? Math.PI : 0; g.add(o);
+  const H = sz.y * S; g.userData.topY = H * 0.45; g.userData.kkH = H;
+  const flag = makeFlag(side, 1.5); flag.position.set(0, H - 0.05, 0); g.add(flag); g.userData.flag = flag;
+  return g;
+}
+// ---------- طبیعت نقاشی‌گونه (Hunyuan3D-2 از طرح‌های مفهومی): models/t_*.glb، همه با نمونه‌سازی (یک فراخوان رسم برای هر نوع) ----------
+function decoInst(scene, a, list) {
+  if (!a || !list.length) return;
+  const src = a.scene; src.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(src), H = Math.max(0.01, box.max.y - box.min.y);
+  const off = new THREE.Matrix4().makeTranslation(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
+  src.traverse(me => {
+    if (!me.isMesh) return;
+    const im = new THREE.InstancedMesh(me.geometry, bldMat(me.material, 0), list.length);
+    list.forEach(([x, z, h, ry], i) => { const k = h / H; m4.compose(v.set(x, 0, z), q.setFromEuler(e.set(0, ry, 0)), s.set(k, k, k)).multiply(off).multiply(me.matrixWorld); im.setMatrixAt(i, m4); });
+    im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im);
+  });
+}
+function hasDeco(a) { return !!(a && a.t_chenar && !/[?&]old=1/.test(location.search)); }
+function buildDeco(scene, a) {
+  const AW = KZ.AW, AH = KZ.AH, R = rnd(1405), L = { t_chenar: [], t_pome: [], t_rocks: [], t_pillar: [], t_tent: [] };
+  // دو ردیف درخت پشت دیوارها: ردیف نزدیک انار و چنار جوان، ردیف دور چنار کهن
+  for (let z = -AH / 2 - 6; z <= AH / 2 + 6; z += 2.7) for (const sx of [-1, 1]) for (let r = 0; r < 2; r++) {
+    const x = sx * (AW / 2 + 2.9 + r * 2.7 + R() * 0.8), zz = z + R() * 1.2 + r * 1.3;
+    if (r === 0 && R() < 0.4) L.t_pome.push([x, zz, 2.1 + R() * 0.5, R() * 6.28]); else L.t_chenar.push([x, zz, 3.6 + R() * 1.1 + r * 0.6, R() * 6.28]);
+  }
+  for (let i = 0; i < 9; i++) { const sx = R() < 0.5 ? -1 : 1; L.t_rocks.push([sx * (AW / 2 + 2.2 + R() * 0.6), -AH / 2 + 2 + R() * (AH - 4), 0.55 + R() * 0.3, R() * 6.28]); }
+  for (const sx of [-1, 1]) for (let z = -AH / 2; z <= AH / 2 + 0.01; z += 4) L.t_pillar.push([sx * (AW / 2 + 0.6), z, 1.55, sx < 0 ? Math.PI / 2 : -Math.PI / 2]);
+  // دو سر میدان (پشت ارگ‌ها): ردیف چنار کهن با چند انار جلو، تا بالای صفحه باغ ببیند نه جنگل کارتونی
+  for (const sz of [-1, 1]) for (let r = 0; r < 3; r++) for (let x = -AW / 2 - 7 + (r % 2) * 1.4; x <= AW / 2 + 7; x += 2.9) {
+    const z = sz * (AH / 2 + 2.6 + r * 2.5 + R() * 0.8), xx = x + R() * 0.9;
+    if (r === 0 && Math.abs(xx) < 2.2) continue;   // راه ارگ باز بماند
+    if (r === 0 && R() < 0.45) L.t_pome.push([xx, z, 2.0 + R() * 0.5, R() * 6.28]); else L.t_chenar.push([xx, z, 3.4 + R() * 1.2 + r * 0.5, R() * 6.28]);
+  }
+  L.t_tent.push([-AW / 2 - 3.4, 4, 2.4, 0.5], [AW / 2 + 3.4, -6, 2.4, 2.7]);
+  for (const k in L) if (a[k]) decoInst(scene, a[k], L[k]);
+  return !!a.t_pillar;
+}
+
+export function makeTower(side) {
+  if (BLD) return bTower(side);
+  if (KK) return kkTower(side);
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.6, 0.35, 20), M.stone); base.position.y = 0.17; g.add(base);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.22, 2.6, 20), M.brick); body.position.y = 1.65; g.add(body);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(1.13, 1.13, 0.36, 20, 1, true), M.tile); band.position.y = 2.2; g.add(band);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.1, 0.35, 20), M.brick); top.position.y = 3.1; g.add(top);
+  g.add(crenels(1.2, 3.42, 12, 0.32));
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.9, 0.2), M.dark); door.position.set(0, 0.75, side ? -1.13 : 1.13); g.add(door);
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.06, 6, 12, Math.PI), M.tile); arch.position.set(0, 1.2, side ? -1.18 : 1.18); g.add(arch);
+  const flag = makeFlag(side, 1.4); flag.position.set(0.9, 3.25, 0); g.add(flag); g.userData.flag = flag;
+  g.userData.topY = 3.3;
+  return stylize(shadowAll(g));
+}
+function domeGeo(r, h) {
+  const pts = [];
+  for (let i = 0; i <= 24; i++) { const t = i / 24; const y = t * h; let rr = r * Math.sin(Math.PI * (0.5 + t * 0.62)) * (1 + 0.18 * Math.sin(t * Math.PI)); if (t > 0.86) rr *= (1 - t) / 0.14 * 0.55; pts.push(new THREE.Vector2(Math.max(0.001, rr), y)); }
+  return new THREE.LatheGeometry(pts, 28);
+}
+function kkTower(side) {
+  const g = new THREE.Group(), o = kkObj('kk_tower_A_' + (side ? 'red' : 'blue'));
+  const top = []; o.traverse(c => { if (/_top_/.test(c.name)) top.push(c); }); top.forEach(c => c.parent.remove(c));
+  const S = 2.25; o.scale.setScalar(S); o.rotation.y = side ? Math.PI : 0; g.add(o);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.7, 0.22, 8), M.stone); base.position.y = 0.06; g.add(base);
+  const flag = makeFlag(side, 1.3); flag.position.set(0.95, 1.5 * S - 0.1, 0); g.add(flag); g.userData.flag = flag;
+  g.userData.topY = 1.5 * S - 0.02;
+  return stylize(shadowAll(g));
+}
+function kkCitadel(side) {
+  const g = new THREE.Group(), o = kkObj('kk_castle_' + (side ? 'red' : 'blue'));
+  const b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3()), S = 4.1 / Math.max(sz.x, sz.z);
+  o.scale.set(S, S * 0.82, S); o.rotation.y = side ? Math.PI : 0; g.add(o);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.25, 4.3), M.stone); base.position.y = 0.06; g.add(base);
+  const flag = makeFlag(side, 1.6); flag.position.set(1.9, 2.2, 1.6 * (side ? -1 : 1)); g.add(flag); g.userData.flag = flag;
+  g.userData.topY = sz.y * S * 0.42; g.userData.kkH = sz.y * S;
+  return stylize(shadowAll(g));
+}
+export function makeCitadel(side) {
+  if (BLD) return bCitadel(side);
+  if (KK) return kkCitadel(side);
+  const g = new THREE.Group(); const f = side ? -1 : 1;
+  const base = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.35, 4.0), M.stone); base.position.y = 0.17; g.add(base);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(3.5, 2.3, 3.3), M.brick); body.position.y = 1.5; g.add(body);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(3.56, 0.34, 3.36), M.tile); band.position.y = 2.45; g.add(band);
+  // ایوان کاشی
+  const iw = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.4, 0.25), M.tile); iw.position.set(0, 1.55, f * 1.7); g.add(iw);
+  const shape = new THREE.Shape(); shape.moveTo(-0.5, 0); shape.lineTo(-0.5, 1.0); shape.quadraticCurveTo(-0.48, 1.55, 0, 1.75); shape.quadraticCurveTo(0.48, 1.55, 0.5, 1.0); shape.lineTo(0.5, 0); shape.closePath();
+  const gate = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false }), M.dark); gate.position.set(0, 0.35, f * 1.84 - (side ? 0.08 : 0)); g.add(gate); g.userData.gate = gate;
+  // برجک‌های گوشه
+  for (const sx of [-1.7, 1.7]) for (const sz of [-1.5, 1.5]) {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 3.1, 12), M.brick); t.position.set(sx, 1.9, sz); g.add(t);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.6, 12), M.dome); c.position.set(sx, 3.75, sz); g.add(c);
+    const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.2, 12, 1, true), M.tile); tb.position.set(sx, 3.2, sz); g.add(tb);
+  }
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 0.6, 24), M.rim); drum.position.y = 2.95; g.add(drum);
+  const dband = new THREE.Mesh(new THREE.CylinderGeometry(1.17, 1.17, 0.22, 24, 1, true), M.tile); dband.position.y = 3.0; g.add(dband);
+  const dome = new THREE.Mesh(domeGeo(1.15, 2.1), M.dome); dome.position.y = 3.25; g.add(dome);
+  const fin = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.6, 6), M.gold); fin.position.y = 5.55; g.add(fin);
+  const fb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), M.gold); fb.position.y = 5.5; g.add(fb);
+  const flag = makeFlag(side, 1.6); flag.position.set(1.7, 3.95, 1.5 * f); g.add(flag); g.userData.flag = flag;
+  g.userData.topY = 2.7;
+  return stylize(shadowAll(g));
+}
+export function makeRubble(side, big) {
+  const g = new THREE.Group(), R = rnd(big ? 7 : 3);
+  for (let i = 0; i < (big ? 26 : 16); i++) {
+    const s = 0.2 + R() * 0.35, m = R() < 0.2 ? M.tile : M.brick;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(s, s * 0.7, s), m);
+    const a = R() * 6.28, r = R() * (big ? 1.8 : 1.2); b.position.set(Math.cos(a) * r, s * 0.3 + R() * 0.3, Math.sin(a) * r); b.rotation.set(R(), R(), R()); g.add(b);
+  }
+  const f = makeFlag(side, 1.0); f.rotation.z = 1.1; f.position.set(0.3, 0.2, 0.2); g.add(f);
+  return shadowAll(g);
+}
+
+// ---------- صحنه‌ی باغ ----------
+export function buildArena(scene, assets) {
+  makeTextures(); mats(); setKK(assets); setBLD(assets);
+  const AW = KZ.AW, AH = KZ.AH;
+  // زمین بیرون: باغ تیره
+  const outer = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, (g, w, h) => paintGrass(g, w, h, rnd(31), true), [14, 14]), roughness: 1 }));
+  outer.rotation.x = -Math.PI / 2; outer.position.y = -0.05; outer.receiveShadow = true; scene.add(outer);
+  // حاشیه‌ی سنگی و دیوار کوتاه
+  const border = new THREE.Mesh(new THREE.BoxGeometry(AW + 1.0, 0.2, AH + 1.0), M.stone); border.position.y = -0.12; border.receiveShadow = true; scene.add(border);
+  const gtex = groundTexture(), gmat = new THREE.MeshStandardMaterial({ map: gtex, roughness: 0.92 });
+  try { gmat.normalMap = normalFromCanvas(gtex.image, 2.2); gmat.normalScale.set(1.0, 1.0); } catch (e) { }
+  for (const [y0, y1] of [[0, KZ.P0], [KZ.P1, AH]]) {
+    const geo = new THREE.PlaneGeometry(AW, y1 - y0); const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (y0 + (1 - uv.getY(i)) * (y1 - y0)) / AH);
+    const gm = new THREE.Mesh(geo, gmat); gm.rotation.x = -Math.PI / 2; gm.position.set(0, 0.06, toZ((y0 + y1) / 2)); gm.receiveShadow = true; scene.add(gm);
+  }
+  for (const sx of [-1, 1]) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, AH + 1), M.brick); wall.position.set(sx * (AW / 2 + 0.6), 0.3, 0); shadowAll(wall); scene.add(wall);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.12, AH + 1.1), M.tile); cap.position.set(sx * (AW / 2 + 0.6), 0.7, 0); scene.add(cap);
+  }
+  buildBeds(scene);
+  const DECO = hasDeco(assets), decoPillars = DECO && buildDeco(scene, assets);
+  if (!decoPillars) for (const sx of [-1, 1]) for (let z = -AH / 2; z <= AH / 2 + 0.01; z += 4) {
+    const px = new THREE.Group(); px.position.set(sx * (AW / 2 + 0.6), 0, z);
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.15, 0.72), M.brick); col.position.y = 0.55; px.add(col);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.14, 0.86), M.rim); cap.position.y = 1.18; px.add(cap);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.2, 0.76), M.tile); band.position.y = 0.85; px.add(band);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), M.gold); ball.position.y = 1.38; px.add(ball);
+    scene.add(stylize(shadowAll(px)));
+  }
+  // حوض
+  const P0 = KZ.P0, P1 = KZ.P1, pz = toZ((P0 + P1) / 2), pd = P1 - P0;
+  const rimMat = new THREE.MeshStandardMaterial({ map: TEX.tile, roughness: 0.4 });
+  for (const s of [-1, 1]) { const rim = new THREE.Mesh(new THREE.BoxGeometry(AW + 1.2, 0.25, 0.3), rimMat); rim.position.set(0, 0.12, pz + s * (pd / 2 + 0.12)); shadowAll(rim); scene.add(rim); }
+  const basin = new THREE.Mesh(new THREE.BoxGeometry(AW + 1.0, 0.1, pd), new THREE.MeshStandardMaterial({ color: '#0b4d5c' })); basin.position.set(0, -0.12, pz); scene.add(basin);
+  const wtex = waterTex(), wtex2 = wtex.clone(); wtex2.repeat.set(4.3, 0.75); wtex2.needsUpdate = true;
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(AW + 1, pd, 60, 8), new THREE.MeshStandardMaterial({ map: wtex, color: '#ffffff', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.93 }));
+  const glint = new THREE.Mesh(new THREE.PlaneGeometry(AW + 1, pd), new THREE.MeshBasicMaterial({ map: wtex2, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glint.position.z = 0.012; water.add(glint); water.userData.tex = [wtex, wtex2];
+  water.rotation.x = -Math.PI / 2; water.position.set(0, 0.075, pz); water.receiveShadow = true; scene.add(water);
+  // فواره‌ها
+  const fountains = [];
+  for (const fx of [6.5, 9, 11.5]) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.25, 12), M.rim); b.position.set(toX(fx), 0.05, pz); scene.add(b);
+    fountains.push(new THREE.Vector3(toX(fx), 0.2, pz));
+  }
+  { const RL = rnd(12), pad = new THREE.CircleGeometry(0.28, 14, 0.4, 5.6), padM = toon(new THREE.MeshStandardMaterial({ color: '#3fae4a' }), 1.2), fl = new THREE.ConeGeometry(0.1, 0.16, 6), flM = toon(new THREE.MeshStandardMaterial({ color: '#ff8fc4' }), 1);
+    for (let i = 0; i < 9; i++) { const x = 1 + RL() * (AW - 2); if (KZ.BR.some(b => Math.abs(x - b) < 2)) continue; const p = new THREE.Mesh(pad, padM); p.rotation.x = -Math.PI / 2; p.rotation.z = RL() * 6; p.position.set(toX(x), 0.1, pz + (RL() - 0.5) * (pd - 0.8)); p.scale.setScalar(0.8 + RL() * 0.5); scene.add(p); if (RL() < 0.6) { const f = new THREE.Mesh(fl, flM); f.position.set(p.position.x, 0.17, p.position.z); f.rotation.x = Math.PI; scene.add(f); } } }
+  // پل‌ها
+  for (const bx of KZ.BR) {
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(KZ.BRW * 2 + 0.3, 0.22, pd + 1.0), M.stone); deck.position.set(toX(bx), 0.12, pz); shadowAll(deck); scene.add(deck);
+    for (const s of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, pd + 1.1), M.rim); rail.position.set(toX(bx) + s * (KZ.BRW + 0.1), 0.42, pz); shadowAll(rail); scene.add(rail);
+      for (let k = -1; k <= 1; k++) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.6, 0.26), M.rim); p.position.set(toX(bx) + s * (KZ.BRW + 0.1), 0.45, pz + k * (pd / 2 + 0.4)); scene.add(p); }
+    }
+  }
+  // سروها و درخت‌ها بیرون زمین
+  const R = rnd(7);
+  const cyPts = []; for (let i = 0; i <= 14; i++) { const t = i / 14; cyPts.push(new THREE.Vector2(Math.max(0.001, 0.62 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.05)), 0.8) * (1 - t * 0.55)), t * 3.6)); } const cyGeo = new THREE.LatheGeometry(cyPts, 10); cyGeo.translate(0, 0.15, 0);
+  const cyMesh = new THREE.InstancedMesh(cyGeo, M.cypress, 80); let n = 0; const m4 = new THREE.Matrix4();
+  for (let z = -AH / 2 - 2; z <= AH / 2 + 2; z += 2.2) for (const sx of [-1, 1]) {
+    const s = 0.85 + R() * 0.35; m4.compose(new THREE.Vector3(sx * (AW / 2 + 1.7 + R() * 0.3), 0, z + R() * 0.4), new THREE.Quaternion(), new THREE.Vector3(s, s, s)); if (n < 80) cyMesh.setMatrixAt(n++, m4);
+  }
+  cyMesh.count = n; cyMesh.castShadow = true; scene.add(cyMesh); addOutline(cyMesh, 0.003);
+  if (assets) {
+    const place = (k, x, z, s, ry) => { const a = assets[k]; if (!a) return; const o = a.scene.clone(); o.position.set(x, 0, z); o.scale.setScalar(s); o.rotation.y = ry || 0; shadowAll(o); stylize(o, 0.0025); scene.add(o); };
+    if (!KK) for (let i = 0; i < 18; i++) { const sx = R() < 0.5 ? -1 : 1; place(R() < 0.5 ? 'tree1' : 'tree2', sx * (AW / 2 + 4 + R() * 6), -AH / 2 + R() * AH, 1.4 + R() * 0.8, R() * 6); }
+    if (!KK) for (let i = 0; i < 8; i++) { const sx = R() < 0.5 ? -1 : 1; place('rock1', sx * (AW / 2 + 3 + R() * 7), -AH / 2 + R() * AH, 0.6 + R() * 0.5, R() * 6); }
+    if (!KK) place('mountain', 0, -AH / 2 - 30, 7, 0); place('mountain', -24, -AH / 2 - 22, 5, 1); place('mountain', 24, -AH / 2 - 24, 5.5, 2);
+    if (!KK) place('market', -AW / 2 - 6, 8, 1.4, Math.PI / 2); place('logs', AW / 2 + 3.5, 12, 1, 0.3);
+    if (KK) { // طبیعت KayKit: جنگل انبوه دو طرف، تپه و کوه پشت میدان
+      const kp = (k, x, z, sc, ry) => { const o = kkObj(k); if (!o) return; o.position.set(x, 0, z); o.scale.setScalar(sc); o.rotation.y = ry; shadowAll(o); stylize(o, 0.0022); scene.add(o); };
+      const RK = rnd(77), TR = ['kk_trees_B_large', 'kk_trees_A_medium', 'kk_trees_B_large', 'kk_tree_single_A'];
+      if (!DECO) for (let z = -AH / 2 - 6; z <= AH / 2 + 6; z += 2.6) for (const sx of [-1, 1]) for (let r = 0; r < 3; r++) kp(TR[(RK() * 4) | 0], sx * (AW / 2 + 3.4 + r * 2.4 + RK() * 0.8), z + RK() * 1.6, 1.7 + RK() * 0.7, RK() * 6.28);
+      if (!DECO) for (let i = 0; i < 10; i++) { const sx = RK() < 0.5 ? -1 : 1; kp(RK() < 0.5 ? 'kk_rock_single_A' : 'kk_rock_single_C', sx * (AW / 2 + 2.6 + RK() * 1.2), -AH / 2 + RK() * AH, 1.2 + RK() * 0.8, RK() * 6.28); }
+      if (!DECO) for (let x = -26; x <= 26; x += 6.5) kp('kk_trees_B_large', x + RK() * 2, -AH / 2 - 4.5 - RK() * 3, 2.6 + RK(), RK() * 6.28);
+      if (!DECO) for (let x = -26; x <= 26; x += 6.5) kp('kk_trees_B_large', x + RK() * 2, AH / 2 + 4.5 + RK() * 3, 2.6 + RK(), RK() * 6.28);
+      kp('kk_mountain_A_grass_trees', 0, -AH / 2 - 22, 9, 0.4); kp('kk_mountain_A_grass_trees', -20, -AH / 2 - 17, 7, 2.1); kp('kk_mountain_A_grass_trees', 20, -AH / 2 - 18, 7.5, 4);
+      // چادر و بشکه‌ی KayKit از دوربین بالا جعبه‌ی زرد و سبز دیده می‌شد؛ چادر شاهانه‌ی نقاشی‌گونه (t_tent) جایش می‌آید
+    }
+  }
+  return { water, fountains };
+}

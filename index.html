@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>نبرد باستانی | افسانه‌های ایران</title>
+<style>
+@font-face{font-family:Vazirmatn;src:url(fonts/Vazirmatn-core.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:Estedad;src:url(fonts/Estedad-core.woff2) format('woff2');font-weight:100 900}
+*{margin:0;padding:0;box-sizing:border-box}html,body{height:100%;overflow:hidden;background:#1b0f0a;font-family:Vazirmatn,sans-serif;color:#f6ead0;touch-action:none;user-select:none}
+#gl,#ov{position:fixed;inset:0;width:100%;height:100%;display:block}#ov{pointer-events:none}#cd{position:fixed;left:0;right:0;top:38%;text-align:center;font:900 120px Estedad,Vazirmatn;color:#ffd36b;text-shadow:0 6px 0 #5a2a08,0 0 30px rgba(255,200,90,.6);pointer-events:none;z-index:8}
+#loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle,#3a1c10,#140a06);transition:opacity .6s;z-index:50}
+#loading.done{opacity:0;pointer-events:none}
+#loading{background:#140a06 url(art/splash/splash.jpg) center top/cover no-repeat;justify-content:flex-end;padding-bottom:8vh;box-sizing:border-box}#loading h1{display:none}#loading .lb{display:flex;flex-direction:column;align-items:center;gap:10px}#loading small{color:#fff6dc;font-weight:700;text-shadow:0 2px 4px #000}#loading .track{box-shadow:0 0 0 2px rgba(0,0,0,.5),0 4px 12px rgba(0,0,0,.6)}
+#loading h1{font:900 72px Estedad,Vazirmatn;background:linear-gradient(#fff6cf,#e9b949 45%,#a8761c 70%,#f7d77a);-webkit-background-clip:text;background-clip:text;color:transparent}
+#loading .track{width:240px;height:10px;border-radius:6px;background:#2b1408;border:1px solid #6d4610;overflow:hidden}#loadbar{height:100%;width:0;background:linear-gradient(90deg,#e9b949,#ffe9a0);transition:width .2s}
+</style>
+<link rel="stylesheet" href="src/style.css"><link rel="stylesheet" href="src/meta.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
+</head>
+<body>
+<canvas id="gl"></canvas><canvas id="ov"></canvas>
+<div id="hudTop" class="hide">
+  <div class="side foe"><span id="foeName">حریف</span><span class="crowns" id="crFoe"><i></i><i></i><i></i></span></div>
+  <div id="timer">۳:۰۰</div>
+  <div class="side me"><span class="crowns" id="crMe"><i></i><i></i><i></i></span><span id="meName">تو</span></div>
+</div>
+<div id="bar" class="hide">
+  <div id="cards"><div id="nextWrap"><small>بعدی</small><div id="next" class="card"></div></div><div id="hand"></div></div>
+  <div id="farr"><span id="farrIco"><b id="farrNum">۵</b></span><div id="farrTrack"><div id="farrFill"></div><div id="farrTicks"></div></div><span id="farrLbl">فرّ</span></div>
+</div>
+<div id="result" class="screen hide"><div class="rrays"></div><div class="rhw"><img id="rHero" alt=""><b id="rHeroN"></b></div><div class="rbox">
+  <div class="rban"><div id="rTitle" class="rt">پیروزی!</div></div>
+  <div class="rcrowns"><div class="rc me"><span id="rcMe"></span><small>تو</small></div><div class="rvs">—</div><div class="rc foe"><span id="rcFoe"></span><small>حریف</small></div></div>
+  <div id="rTrophy" class="rtro"></div><div class="rgain" id="rGain"></div>
+  <button class="big" id="btnAgain">⚔ نبرد دوباره</button>
+  <div class="row3"><button class="sec" id="btnReplay">📼 بازپخش</button><button class="sec" id="btnHome">خانه</button></div>
+</div></div>
+<div id="cd"></div><div id="toast"></div>
+<div id="loading"><h1>نبرد باستانی</h1><div class="lb"><div class="track"><div id="loadbar"></div></div><small>در حال آماده کردن باغ…</small></div></div>
+<script>window.KZ_API="local";window.KZ_PACK=1;window.KZ_BUNDLE="1f1428eb2bc8";</script><script src="src/sim2.js"></script><script src="src/economy.js"></script><script src="src/audio.js"></script>
+<script type="module">import { boot } from './src/main.js'; boot().catch(e => { console.error(e); document.querySelector('#loading small').textContent = 'خطا: ' + e.message; });</script>
+</body>
+</html>
