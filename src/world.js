@@ -453,7 +453,8 @@ export function buildArena(scene, assets) {
   }
   // حوض
   const P0 = KZ.P0, P1 = KZ.P1, pz = toZ((P0 + P1) / 2), pd = P1 - P0;
-  const rimMat = new THREE.MeshStandardMaterial({ map: TEX.tile, roughness: 0.4 });
+  const rimTex = TEX.tile ? TEX.tile.clone() : null; if (rimTex) { rimTex.repeat.set(Math.round((AW + 1.2) / 0.9), 1); rimTex.needsUpdate = true; }
+  const rimMat = new THREE.MeshStandardMaterial({ map: rimTex, roughness: 0.4 });
   for (const s of [-1, 1]) { const rim = new THREE.Mesh(new THREE.BoxGeometry(AW + 1.2, 0.25, 0.3), rimMat); rim.position.set(0, 0.12, pz + s * (pd / 2 + 0.12)); shadowAll(rim); scene.add(rim); }
   const basin = new THREE.Mesh(new THREE.BoxGeometry(AW + 1.0, 0.1, pd), new THREE.MeshStandardMaterial({ color: '#0b4d5c' })); basin.position.set(0, -0.12, pz); scene.add(basin);
   const wtex = waterTex(), wtex2 = wtex.clone(); wtex2.repeat.set(4.3, 0.75); wtex2.needsUpdate = true;
@@ -461,21 +462,62 @@ export function buildArena(scene, assets) {
   const glint = new THREE.Mesh(new THREE.PlaneGeometry(AW + 1, pd), new THREE.MeshBasicMaterial({ map: wtex2, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
   glint.position.z = 0.012; water.add(glint); water.userData.tex = [wtex, wtex2];
   water.rotation.x = -Math.PI / 2; water.position.set(0, 0.075, pz); water.receiveShadow = true; scene.add(water);
-  // فواره‌ها
+  // فواره‌ها: حوضچه‌ی هشت‌گوش سنگی با نوار کاشی، آب فیروزه‌ای، پایه و کاسه‌ی زرین
   const fountains = [];
+  const fPool = new THREE.MeshStandardMaterial({ color: '#2aa9bb', emissive: '#0a4652', emissiveIntensity: 0.2, roughness: 0.08, metalness: 0.1 });
   for (const fx of [6.5, 9, 11.5]) {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.25, 12), M.rim); b.position.set(toX(fx), 0.05, pz); scene.add(b);
-    fountains.push(new THREE.Vector3(toX(fx), 0.2, pz));
+    const g = new THREE.Group(); g.position.set(toX(fx), 0, pz);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.48, 0.2, 8), M.rim); base.position.y = 0.06; base.rotation.y = Math.PI / 8; g.add(base);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.455, 0.455, 0.07, 8, 1, true), M.tile); band.position.y = 0.11; band.rotation.y = Math.PI / 8; g.add(band);
+    const pool = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.02, 8), fPool); pool.position.y = 0.165; pool.rotation.y = Math.PI / 8; g.add(pool);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 0.3, 10), M.rim); stem.position.y = 0.3; g.add(stem);
+    const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.gold); bowl.position.y = 0.47; g.add(bowl);
+    const bw = new THREE.Mesh(new THREE.CircleGeometry(0.135, 14), fPool); bw.rotation.x = -Math.PI / 2; bw.position.y = 0.465; g.add(bw);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), M.gold); tip.position.y = 0.53; g.add(tip);
+    scene.add(stylize(shadowAll(g), 0.0024)); fountains.push(new THREE.Vector3(toX(fx), 0.55, pz));
   }
-  { const RL = rnd(12), pad = new THREE.CircleGeometry(0.28, 14, 0.4, 5.6), padM = toon(new THREE.MeshStandardMaterial({ color: '#3fae4a' }), 1.2), fl = new THREE.ConeGeometry(0.1, 0.16, 6), flM = toon(new THREE.MeshStandardMaterial({ color: '#ff8fc4' }), 1);
-    for (let i = 0; i < 9; i++) { const x = 1 + RL() * (AW - 2); if (KZ.BR.some(b => Math.abs(x - b) < 2)) continue; const p = new THREE.Mesh(pad, padM); p.rotation.x = -Math.PI / 2; p.rotation.z = RL() * 6; p.position.set(toX(x), 0.1, pz + (RL() - 0.5) * (pd - 0.8)); p.scale.setScalar(0.8 + RL() * 0.5); scene.add(p); if (RL() < 0.6) { const f = new THREE.Mesh(fl, flM); f.position.set(p.position.x, 0.17, p.position.z); f.rotation.x = Math.PI; scene.add(f); } } }
-  // پل‌ها
-  for (const bx of KZ.BR) {
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(KZ.BRW * 2 + 0.3, 0.22, pd + 1.0), M.stone); deck.position.set(toX(bx), 0.12, pz); shadowAll(deck); scene.add(deck);
-    for (const s of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, pd + 1.1), M.rim); rail.position.set(toX(bx) + s * (KZ.BRW + 0.1), 0.42, pz); shadowAll(rail); scene.add(rail);
-      for (let k = -1; k <= 1; k++) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.6, 0.26), M.rim); p.position.set(toX(bx) + s * (KZ.BRW + 0.1), 0.45, pz + k * (pd / 2 + 0.4)); scene.add(p); }
+  // نیلوفر آبی: برگ با رگه و لبه‌ی روشن (بافت کشیده‌شده)، گل چندگلبرگی صورتی-سپید با میانه‌ی زرد
+  { const RL = rnd(12);
+    const padTex = (c0, c1) => canvasTex(128, 128, (g, w, h) => {
+      const gr = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2); gr.addColorStop(0, c1); gr.addColorStop(0.85, c0); gr.addColorStop(1, '#1d5a24'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(210,245,170,.45)'; g.lineWidth = 1.4; for (let k = 0; k < 13; k++) { const a = k / 13 * 6.283; g.beginPath(); g.moveTo(w / 2, h / 2); g.lineTo(w / 2 + Math.cos(a) * w * 0.47, h / 2 + Math.sin(a) * h * 0.47); g.stroke(); }
+    });
+    const padMs = [['#2f7f36', '#4fa84a'], ['#3a8c3a', '#63b553'], ['#2b7440', '#4c9f5a']].map(([a, b]) => toon(new THREE.MeshStandardMaterial({ map: padTex(a, b), roughness: 0.45 }), 1.05));
+    const pad = new THREE.CircleGeometry(0.3, 20, 0.35, 5.75);
+    const petal = new THREE.SphereGeometry(0.05, 8, 6); petal.scale(0.75, 0.32, 1.7); petal.translate(0, 0, 0.07);
+    const petM = [toon(new THREE.MeshStandardMaterial({ color: '#ffd3e6', roughness: 0.5 }), 1), toon(new THREE.MeshStandardMaterial({ color: '#ff8fbf', roughness: 0.5 }), 1)];
+    const midM = new THREE.MeshStandardMaterial({ color: '#ffd24a', emissive: '#a06a00', emissiveIntensity: 0.3 });
+    const flower = () => { const f = new THREE.Group();
+      for (let r = 0; r < 2; r++) for (let k = 0; k < 8; k++) { const m = new THREE.Mesh(petal, petM[r]); m.rotation.order = 'YXZ'; m.rotation.y = (k + r * 0.5) / 8 * Math.PI * 2; m.rotation.x = -(0.35 + r * 0.45); m.scale.setScalar(1 - r * 0.25); f.add(m); }
+      const c = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), midM); c.position.y = 0.03; f.add(c); return f; };
+    for (let i = 0; i < 14; i++) {
+      const x = 0.8 + RL() * (AW - 1.6); if (KZ.BR.some(b => Math.abs(x - b) < 2.1) || [6.5, 9, 11.5].some(b => Math.abs(x - b) < 0.75)) continue;
+      const p = new THREE.Mesh(pad, padMs[(RL() * 3) | 0]); p.rotation.x = -Math.PI / 2; p.rotation.z = RL() * 6.28; const sc = 0.7 + RL() * 0.6; p.scale.setScalar(sc);
+      p.position.set(toX(x), 0.1, pz + (RL() - 0.5) * (pd - 0.9)); p.receiveShadow = true; scene.add(p);
+      if (RL() < 0.45) { const f = flower(); f.position.set(p.position.x + (RL() - 0.5) * 0.1, 0.12, p.position.z + (RL() - 0.5) * 0.1); f.rotation.y = RL() * 6; f.scale.setScalar(0.9 + RL() * 0.4); scene.add(shadowAll(f)); }
     }
+  }
+  // پل‌ها: کوهان نرم، کف آجری مثل راه‌ها، جان‌پناه با نوار کاشی، پایه‌های کوتاه با گوی زرین و دهانه‌ی طاق‌دار رو به آب
+  const bTex = (() => { const img = ART.has('tex', 'path') ? ART.get('tex', 'path') : null; return canvasTex(256, 512, (g, w, h) => { if (img) { g.fillStyle = mirrorPat(g, img, 0.34); g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'multiply'; g.fillStyle = '#fff2e0'; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; } else { g.fillStyle = '#d8bf93'; g.fillRect(0, 0, w, h); }
+    g.fillStyle = 'rgba(110,70,35,.35)'; g.fillRect(0, 0, 12, h); g.fillRect(w - 12, 0, 12, h); }); })();
+  const deckM = new THREE.MeshStandardMaterial({ map: bTex, roughness: 0.85 });
+  const hump = (geo, len, amp) => { const P = geo.attributes.position; for (let i = 0; i < P.count; i++) { const z = P.getZ(i); P.setY(i, P.getY(i) + amp * Math.cos(Math.min(1, Math.abs(z) / (len / 2)) * Math.PI / 2)); } geo.computeVertexNormals(); return geo; };
+  for (const bx of KZ.BR) {
+    const L = pd + 1.0, W = KZ.BRW * 2 + 0.3, bxw = toX(bx), g = new THREE.Group(); g.position.set(bxw, 0, pz);
+    const deck = new THREE.Mesh(hump(new THREE.BoxGeometry(W, 0.22, L, 1, 1, 16), L, 0.1), deckM); deck.position.y = 0.12; g.add(deck);
+    for (const s of [-1, 1]) {
+      const wallShape = new THREE.Shape(); wallShape.moveTo(-L / 2, 0); wallShape.lineTo(L / 2, 0); wallShape.lineTo(L / 2, 0.5); wallShape.lineTo(-L / 2, 0.5); wallShape.lineTo(-L / 2, 0);
+      const arch = new THREE.Path(); const ar = Math.min(0.55, pd * 0.32); arch.moveTo(-ar, -0.01); arch.lineTo(-ar, 0.02); arch.absarc(0, 0.02, ar, Math.PI, 0, true); arch.lineTo(ar, -0.01); arch.lineTo(-ar, -0.01); wallShape.holes.push(arch);
+      const side = new THREE.Mesh(new THREE.ExtrudeGeometry(wallShape, { depth: 0.16, bevelEnabled: false, curveSegments: 10 }), M.brick); side.rotation.y = Math.PI / 2; side.position.set(s * (W / 2 - 0.08) - 0.08, -0.22, 0); g.add(side);
+      const rail = new THREE.Mesh(hump(new THREE.BoxGeometry(0.2, 0.3, L, 1, 1, 16), L, 0.1), M.rim); rail.position.set(s * (KZ.BRW + 0.1), 0.38, 0); g.add(rail);
+      const band = new THREE.Mesh(hump(new THREE.BoxGeometry(0.22, 0.08, L, 1, 1, 16), L, 0.1), M.tile); band.position.set(s * (KZ.BRW + 0.1), 0.56, 0); g.add(band);
+      for (const k of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.62, 8), M.rim); post.position.set(s * (KZ.BRW + 0.1), 0.42, k * (L / 2 - 0.05)); g.add(post);
+        const pb = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.09, 8), M.tile); pb.position.set(s * (KZ.BRW + 0.1), 0.62, k * (L / 2 - 0.05)); g.add(pb);
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), M.gold); ball.position.set(s * (KZ.BRW + 0.1), 0.76, k * (L / 2 - 0.05)); g.add(ball);
+      }
+    }
+    scene.add(stylize(shadowAll(g), 0.0026));
   }
   // سروها و درخت‌ها بیرون زمین
   const R = rnd(7);
