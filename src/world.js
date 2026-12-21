@@ -195,7 +195,22 @@ function mats() {
   M.wood = new THREE.MeshStandardMaterial({ color: '#5a3a1c', roughness: 0.9 });
   M.dark = new THREE.MeshStandardMaterial({ color: '#2a1608', roughness: 1 });
   M.rim = new THREE.MeshStandardMaterial({ color: '#efe4c8', roughness: 0.7 });
-  M.cypress = toon(new THREE.MeshStandardMaterial({ color: '#2a7d3c' }), 1.1);
+  { // سرو: بافت شاخ‌وبرگ لایه‌لایه (کپه‌های نوک‌دار با سایه‌روشن) + نقشه‌ی برجستگی
+    const R = rnd(31), cyTex = canvasTex(128, 256, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#4aa552'); gr.addColorStop(0.55, '#2c7d3a'); gr.addColorStop(1, '#17502a'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 190; i++) {
+        const x = R() * w, y = R() * h, r = 11 + R() * 9, t = y / h, l = 0.85 - t * 0.35 + (R() - 0.5) * 0.18;
+        for (const dx of [-w, 0, w]) {
+          const cx = x + dx, rg = g.createRadialGradient(cx - r * 0.3, y - r * 0.45, r * 0.1, cx, y, r);
+          rg.addColorStop(0, `hsl(${100 + R() * 18},${58 + R() * 12}%,${Math.round(56 * l + 8)}%)`); rg.addColorStop(0.6, `hsl(120,52%,${Math.round(32 * l + 4)}%)`); rg.addColorStop(1, 'rgba(14,52,26,0.4)');
+          g.fillStyle = rg; g.beginPath(); g.moveTo(cx - r, y - r * 0.2); g.quadraticCurveTo(cx - r * 0.6, y - r * 1.1, cx, y - r * 1.25); g.quadraticCurveTo(cx + r * 0.6, y - r * 1.1, cx + r, y - r * 0.2); g.quadraticCurveTo(cx, y + r * 0.75, cx - r, y - r * 0.2); g.fill();
+        }
+      }
+    }, [1, 1.5]);
+    const cm = toon(new THREE.MeshStandardMaterial({ color: '#ffffff', map: cyTex }), 1.0);
+    try { cm.normalMap = normalFromCanvas(cyTex.image, 2.6); cm.normalMap.wrapS = cm.normalMap.wrapT = THREE.RepeatWrapping; cm.normalMap.repeat.set(1, 1.5); cm.normalScale.set(1.2, 1.2); cm.needsUpdate = true; } catch (e) { }
+    M.cypress = cm;
+  }
   M.soil = new THREE.MeshStandardMaterial({ color: '#4a3420', roughness: 1 });
   M.team = TEAM.map(t => new THREE.MeshStandardMaterial({ color: t.main, roughness: 0.6, side: THREE.DoubleSide }));
 }
@@ -537,10 +552,10 @@ export function buildArena(scene, assets) {
   }
   // سروها و درخت‌ها بیرون زمین
   const R = rnd(7);
-  const cyPts = []; for (let i = 0; i <= 14; i++) { const t = i / 14; cyPts.push(new THREE.Vector2(Math.max(0.001, 0.62 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.05)), 0.8) * (1 - t * 0.55)), t * 3.6)); } const cyGeo = new THREE.LatheGeometry(cyPts, 10); cyGeo.translate(0, 0.15, 0);
+  const cyPts = []; for (let i = 0; i <= 14; i++) { const t = i / 14; cyPts.push(new THREE.Vector2(Math.max(0.001, 0.62 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.05)), 0.8) * (1 - t * 0.55)), t * 3.6)); } const cyGeo = new THREE.LatheGeometry(cyPts, 14); { const P = cyGeo.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), a = Math.atan2(z, x), k = 1 + 0.07 * Math.sin(y * 8) + 0.05 * Math.sin(a * 6) * Math.cos(y * 5); P.setX(i, x * k); P.setZ(i, z * k); } cyGeo.computeVertexNormals(); } cyGeo.translate(0, 0.15, 0);
   const cyMesh = new THREE.InstancedMesh(cyGeo, M.cypress, 80); let n = 0; const m4 = new THREE.Matrix4();
   for (let z = -AH / 2 - 2; z <= AH / 2 + 2; z += 2.2) for (const sx of [-1, 1]) {
-    const s = 0.85 + R() * 0.35; m4.compose(new THREE.Vector3(sx * (AW / 2 + 1.7 + R() * 0.3), 0, z + R() * 0.4), new THREE.Quaternion(), new THREE.Vector3(s, s, s)); if (n < 80) cyMesh.setMatrixAt(n++, m4);
+    const s = 0.85 + R() * 0.35; m4.compose(new THREE.Vector3(sx * (AW / 2 + 1.7 + R() * 0.3), 0, z + R() * 0.4), new THREE.Quaternion(), new THREE.Vector3(s, s, s)); if (n < 80) { cyMesh.setColorAt(n, new THREE.Color().setHSL(0.30 + R() * 0.05, 0.25 + R() * 0.2, 0.78 + R() * 0.22)); cyMesh.setMatrixAt(n++, m4); }
   }
   cyMesh.count = n; cyMesh.castShadow = true; scene.add(cyMesh); addOutline(cyMesh, 0.003);
   if (assets) {
