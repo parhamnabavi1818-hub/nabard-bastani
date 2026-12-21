@@ -194,7 +194,7 @@ function makeBuilding(e) {
     const o = bldBuilding('b_sarbaz', e.side);
     if (o) {
       const sz = ASSETS.b_sarbaz.size, sc = 2.5 / Math.max(sz.x, sz.z); o.scale.setScalar(sc); o.position.y = -ASSETS.b_sarbaz.minY * sc; root.add(o);
-      const flag = makeFlag(e.side, 1.2); flag.position.set(0.95, sz.y * sc * 0.55, 0.55); root.add(flag); root.rotation.y = e.side ? Math.PI : 0;
+      const flag = makeFlag(e.side, 1.2); flag.position.set(0.95, sz.y * sc * 0.55, 0.55); root.add(flag); // نمای دروازه‌دار رو به دوربین، برای هر دو سپاه
       return { root, building: 1, flag };
     }
   }

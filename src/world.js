@@ -214,7 +214,7 @@ function mats() {
   M.soil = new THREE.MeshStandardMaterial({ color: '#4a3420', roughness: 1 });
   M.team = TEAM.map(t => new THREE.MeshStandardMaterial({ color: t.main, roughness: 0.6, side: THREE.DoubleSide }));
 }
-function shadowAll(o) { o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } }); return o; }
+function shadowAll(o) { o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } }); addOutline(o, 0.0022); return o; }
 export function stylize(o, w) { toonify(o, 1.25); addOutline(o, w || 0.0032); return o; }
 
 function crenels(r, y, n, size) {
@@ -286,7 +286,7 @@ function bldMat(src, side) {
 }
 // سازه‌ی نقاشی‌گونه‌ی دیگر (مثل سربازخانه) با همان رنگ‌آمیزی سپاه؛ اگر مدلش نیامده null
 export function bldBuilding(key, side) { return BLD && BLD[key] ? bldObj(key, side) : null; }
-function bldObj(key, side) { const o = BLD[key].scene.clone(true); o.traverse(c => { if (c.isMesh) { c.material = bldMat(c.material, side); c.castShadow = true; c.receiveShadow = true; } }); return o; }
+function bldObj(key, side) { const o = BLD[key].scene.clone(true); o.traverse(c => { if (c.isMesh) { c.material = bldMat(c.material, side); c.castShadow = true; c.receiveShadow = true; } }); addOutline(o, 0.0022); return o; }
 // بلندترین سطح تخت نزدیک نقطه (برای جای کماندار روی بام)
 function flatTop(o, x, z) {
   o.updateMatrixWorld(true); const rc = new THREE.Raycaster(new THREE.Vector3(x, 40, z), new THREE.Vector3(0, -1, 0));
