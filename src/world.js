@@ -475,13 +475,25 @@ export function buildArena(scene, assets) {
     ms.moveTo(-0.17, 0); ms.lineTo(0.17, 0); ms.lineTo(0.17, 0.12); ms.lineTo(0.11, 0.12); ms.lineTo(0.11, 0.22); ms.lineTo(0.05, 0.22); ms.lineTo(0, 0.32); ms.lineTo(-0.05, 0.22); ms.lineTo(-0.11, 0.22); ms.lineTo(-0.11, 0.12); ms.lineTo(-0.17, 0.12); ms.closePath();
     const mGeo = new THREE.ExtrudeGeometry(ms, { depth: 0.26, bevelEnabled: false }); mGeo.translate(0, 0, -0.13);
     const mz = []; for (let z = -WL / 2 + 0.3; z <= WL / 2 - 0.3; z += 0.46) { const pz = Math.round(z / 4) * 4; if (Math.abs(z - pz) > 0.5 || Math.abs(pz) > AH / 2 + 0.01) mz.push(z); }
-    const merl = new THREE.InstancedMesh(mGeo, new THREE.MeshStandardMaterial({ color: "#c27a4c", roughness: 0.85 }), mz.length * 2); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2); let k = 0;
+    const merl = new THREE.InstancedMesh(mGeo, new THREE.MeshStandardMaterial({ color: "#c27a4c", roughness: 0.85 }), mz.length * 2 + 2 * Math.ceil((AW + 1) / 0.46)); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2); let k = 0;
     for (const sx of [-1, 1]) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, WL), wMat); wall.position.set(sx * wx, 0.3, 0); shadowAll(wall); scene.add(wall);
       const band = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.16, WL + 0.02), tMat); band.position.set(sx * wx, 0.42, 0); scene.add(band);
       const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, WL + 0.04), M.rim); plinth.position.set(sx * wx, 0.0, 0); scene.add(plinth);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.08, WL + 0.1), M.rim); cap.position.set(sx * wx, 0.69, 0); shadowAll(cap); scene.add(stylize(cap, 0.002));
       for (const z of mz) { m4.compose(new THREE.Vector3(sx * wx, 0.73, z), q, new THREE.Vector3(1, 1, 1)); merl.setMatrixAt(k++, m4); }
+    }
+    { // دیوار دو سر باغ (پشت ارگ‌ها) با همان آجر، کاشی و کنگره
+      const EL = 2 * wx - 0.5, ez = WL / 2 - 0.25;
+      const w2 = wTex.clone(); w2.repeat.set(Math.round(EL / 0.75), 1); w2.needsUpdate = true; const t2 = tTex.clone(); t2.repeat.set(Math.round(EL / 0.55), 1); t2.needsUpdate = true;
+      const wM2 = new THREE.MeshStandardMaterial({ map: w2, roughness: 0.9 }), tM2 = new THREE.MeshStandardMaterial({ map: t2, roughness: 0.4, metalness: 0.05 }), q0 = new THREE.Quaternion();
+      for (const sz of [-1, 1]) {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(EL, 0.7, 0.5), wM2); wall.position.set(0, 0.3, sz * ez); shadowAll(wall); scene.add(wall);
+        const band = new THREE.Mesh(new THREE.BoxGeometry(EL + 0.02, 0.16, 0.54), tM2); band.position.set(0, 0.42, sz * ez); scene.add(band);
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(EL + 0.04, 0.1, 0.6), M.rim); plinth.position.set(0, 0.0, sz * ez); scene.add(plinth);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(EL + 0.1, 0.08, 0.6), M.rim); cap.position.set(0, 0.69, sz * ez); shadowAll(cap); scene.add(stylize(cap, 0.002));
+        for (let x = -EL / 2 + 0.5; x <= EL / 2 - 0.5; x += 0.46) { m4.compose(new THREE.Vector3(x, 0.73, sz * ez), q0, new THREE.Vector3(1, 1, 1)); merl.setMatrixAt(k++, m4); }
+      }
     }
     merl.count = k; merl.castShadow = true; scene.add(merl); addOutline(merl, 0.0022);
   }
