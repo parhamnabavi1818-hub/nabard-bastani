@@ -299,8 +299,26 @@ function syncEntities(dt) {
 const GATE_SHUT = new THREE.MeshStandardMaterial({ color: '#5a3a20' }), GATE_OPEN = new THREE.MeshStandardMaterial({ color: '#ffb35a', emissive: '#ff8a2a', emissiveIntensity: 0.9 });
 
 // گلوله‌ها
-const arrowGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.6, 4); arrowGeo.rotateX(Math.PI / 2);
-const arrowMat = new THREE.MeshStandardMaterial({ color: '#6b4422' });
+// تیر: چوب روشن، پیکان آهنی و پر رنگ سپاه (پرها ضربدری)
+const arrowGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.72, 5); arrowGeo.rotateX(Math.PI / 2);
+const arrowMat = new THREE.MeshStandardMaterial({ color: '#c08a52', roughness: 0.7 });
+const arrowHeadGeo = new THREE.ConeGeometry(0.065, 0.17, 5); arrowHeadGeo.rotateX(Math.PI / 2); arrowHeadGeo.translate(0, 0, 0.42);
+const arrowHeadMat = new THREE.MeshStandardMaterial({ color: '#4a4a52', metalness: 0.7, roughness: 0.35 });
+const fletchGeo = (() => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(0.2, 0); sh.lineTo(0.16, 0.08); sh.lineTo(0.03, 0.08); sh.closePath(); const g = new THREE.ShapeGeometry(sh); g.rotateY(Math.PI / 2); g.translate(0, 0.012, -0.18); const g2 = g.clone(); g2.rotateZ(Math.PI); const g3 = g.clone(); g3.rotateZ(Math.PI / 2); const g4 = g.clone(); g4.rotateZ(-Math.PI / 2); return [g, g2, g3, g4]; })();
+const fletchMat = [0, 1].map(s => new THREE.MeshBasicMaterial({ color: TEAM[s].light, side: THREE.DoubleSide }));
+function makeArrow(side, k) {
+  const o = new THREE.Mesh(arrowGeo, arrowMat); o.userData.arrow = true;
+  o.add(new THREE.Mesh(arrowHeadGeo, k === 'bolt' ? new THREE.MeshStandardMaterial({ color: '#bff4ff', emissive: '#7fd8ff', emissiveIntensity: 0.8 }) : arrowHeadMat));
+  if (k === 'spear') o.scale.set(1.3, 1.3, 1.5); else for (const g of fletchGeo) o.add(new THREE.Mesh(g, fletchMat[side ? 1 : 0]));
+  return o;
+}
+// گلوله‌ی آتش: هسته‌ی سفید داغ، شعله‌ی نارنجی و هاله‌ی سرخ
+function makeFireShot(k) {
+  const o = spr(sprites.glow, '#ffb040', k === 'fireb' ? 0.95 : 0.75, true);
+  const halo = spr(sprites.glow, '#ff5a1a', 1.9, true); halo.material.opacity = 0.45; o.add(halo);
+  const core = spr(sprites.glow, '#fffbe8', 0.45, true); o.add(core); o.userData.fire = true;
+  return o;
+}
 const stoneGeo = new THREE.DodecahedronGeometry(0.18), stoneMat = new THREE.MeshStandardMaterial({ color: '#8f877c', flatShading: true });
 function syncProj() {
   const live = new Set();
@@ -308,10 +326,11 @@ function syncProj() {
     live.add(p.id);
     let o = projV.get(p.id);
     if (!o) {
-      if (p.k === 'fire' || p.k === 'fireb') o = spr(sprites.glow, '#ffcf70', 0.7, true);
+      if (p.k === 'fire' || p.k === 'fireb') o = makeFireShot(p.k);
       else if (p.k === 'feather') o = spr(sprites.glow, '#ffe08a', 0.5, true);
-      else if (p.k === 'stone') { o = new THREE.Mesh(stoneGeo, stoneMat); o.castShadow = true; }
-      else { o = new THREE.Mesh(arrowGeo, arrowMat); if (p.k === 'bigarrow') o.scale.set(1.5, 1.5, 1.4); o.add(GFX.trail(p.k === 'bigarrow' ? '#ffd870' : p.k === 'bolt' ? '#9fe8ff' : '#fff1d0')); }
+      else if (p.k === 'ice') { o = spr(sprites.spark, '#d8f6ff', 0.55, true); o.add(spr(sprites.glow, '#7fd8ff', 1.6, true)); }
+      else if (p.k === 'stone') { o = new THREE.Mesh(stoneGeo, stoneMat); o.castShadow = true; o.userData.spin = 6 + Math.random() * 4; }
+      else { o = makeArrow(p.side, p.k); if (p.k === 'bigarrow') o.scale.set(1.5, 1.5, 1.4); o.add(GFX.trail(p.k === 'bigarrow' ? '#ffd870' : p.k === 'bolt' ? '#9fe8ff' : '#fff1d0')); }
       scene.add(o); projV.set(p.id, o);
     }
     const x = lerp(p.px, p.x, alpha), y = lerp(p.py, p.y, alpha);
@@ -319,8 +338,11 @@ function syncProj() {
     const arc = p.lob ? p.d0 * 0.45 : (p.k === 'arrow' || p.k === 'bolt' || p.k === 'bigarrow' ? p.d0 * 0.1 : 0.3);
     const h = p.z * (1 - prog) + 0.6 * prog + Math.sin(prog * Math.PI) * arc;
     const nx = toX(x), nz = toZ(y);
-    if (o.isMesh && o.geometry === arrowGeo) { const prev = o.position.clone(); o.position.set(nx, h, nz); if (prev.lengthSq() > 0) o.lookAt(nx * 2 - prev.x, h * 2 - prev.y, nz * 2 - prev.z); }
+    if (o.userData.arrow) { const prev = o.position.clone(); o.position.set(nx, h, nz); if (prev.lengthSq() > 0) o.lookAt(nx * 2 - prev.x, h * 2 - prev.y, nz * 2 - prev.z); }
     else o.position.set(nx, h, nz);
+    if (o.userData.spin) { o.rotation.x += o.userData.spin * 0.016; o.rotation.z += o.userData.spin * 0.011; }
+    if (o.userData.fire) { const fl = 1 + Math.sin(tNow * 31 + p.id) * 0.12; o.children[0].scale.setScalar(1.9 * fl); }
+    if (o.userData.fire && Math.random() < 0.35) { const sm = spr(sprites.smoke, '#6a5a50', 0.35); sm.position.copy(o.position); addFx(sm, 0.6, (f, dt, k) => { sm.position.y += dt * 0.7; sm.scale.setScalar(0.35 + k * 0.6); sm.material.opacity = 0.4 * (1 - k); }); }
     if ((p.k === 'fire' || p.k === 'fireb') && Math.random() < 0.6) { const s = spr(sprites.glow, '#ff9a3a', 0.35, true); s.position.copy(o.position); addFx(s, 0.3, (f, dt, k) => { s.material.opacity = 1 - k; s.scale.setScalar(0.35 * (1 - k)); }); }
   }
   for (const [id, o] of projV) if (!live.has(id)) { scene.remove(o); projV.delete(id); }
