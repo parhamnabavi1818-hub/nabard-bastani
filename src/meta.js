@@ -11,7 +11,7 @@ const APIBASE = (globalThis.KZ_API || '') + '/api/v2/';
 // بی‌سرور: همان کد سرور داخل خود بازی (src/localsrv.js)؛ ذخیره روی همین دستگاه
 const LOCAL = globalThis.KZ_API === 'local' || (/^(localhost|127\.)/.test(location.hostname) && /[?&]local=1/.test(location.search));
 let localP = null;
-function localSrv() { return localP || (localP = globalThis.KZ_LOCAL ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'src/localsrv.js' + (window.KZ_BUNDLE ? '?v=' + window.KZ_BUNDLE : ''); s.onload = ok; s.onerror = no; document.head.appendChild(s); })); }
+function localSrv() { return localP || (localP = globalThis.KZ_LOCAL ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'src/localsrv.js' + (window.KZ_BUNDLE ? '?v=' + window.KZ_BUNDLE : ''); s.onload = () => globalThis.KZ_LOCAL ? ok() : no(new Error('localsrv: بارگذاری ناقص')); s.onerror = () => no(new Error('localsrv: فایل سرور درون‌بازی باز نشد')); document.head.appendChild(s); }).catch(e => { localP = null; throw e; })); }
 async function apiFetch(p, o) { if (LOCAL) { await localSrv(); return globalThis.KZ_LOCAL(new Request('https://local.kz/api/v2/' + p, o)); } return fetch(APIBASE + p, o); }
 export function isLocal() { return LOCAL; }
 try { if (window.KZApp && KZApp.store) window.KZ_STORE = KZApp.store() || window.KZ_STORE || ''; } catch (e) { } // پرچم فروشگاه از خود اپ (پس از به‌روزرسانی هم می‌ماند)
@@ -37,9 +37,16 @@ async function connect() {
   try { sk = localStorage.getItem('kz3_sk'); } catch (e) { }
   if (!sk || !/^[0-9a-f]{32}$/.test(sk)) { const a = new Uint8Array(16); crypto.getRandomValues(a); sk = [...a].map(v => ('0' + v.toString(16)).slice(-2)).join(''); try { localStorage.setItem('kz3_sk', sk); } catch (e) { } }
   try { const j = await post('hello', {}); setP(j.p); online = true; if (j.abandoned) toast('نبرد نیمه‌کاره‌ی قبلی شکست حساب شد'); if (j.chEnd) setTimeout(() => chEndShow(j.chEnd), 1200); if (j.champ) setTimeout(() => champShow(j.champ), j.chEnd ? 4000 : 1600); }
-  catch (e) { online = false; toast('بی‌اتصال: فقط نبرد تمرینی (بی‌جایزه)'); }
+  catch (e) {
+    connErr = ((e && (e.name === 'AbortError' ? 'زمان پاسخ تمام شد' : e.message)) || String(e)) + (e && e.st ? ' [' + e.st + ']' : '');
+    if (LOCAL && (connTry = (connTry || 0) + 1) < 3) return setTimeout(connect, 1500 * connTry);   // سرور درون‌بازی: دوباره
+    online = false; toast('بی‌اتصال: فقط نبرد تمرینی (بی‌جایزه)');
+  }
+  if (online) { connErr = ''; connTry = 0; }
   refresh();
 }
+let connErr = '', connTry = 0;
+export function retryConnect() { connTry = 0; return connect(); }
 
 export function profile() { return P; }
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { } }
@@ -1123,7 +1130,7 @@ export function openSettings() {
     <div class="srow col"><span>✏️ نام پهلوانی</span><div class="snm"><input id="sName" maxlength="16" value="${(P && P.name) || ''}"><button id="sNameOk">ثبت</button></div><small id="sNameMsg"></small></div>
     <div class="srow"><span>🔒 حریم خصوصی</span><button class="sec" id="sPriv" style="flex:none;padding:5px 12px">دیدن</button></div>
     <div class="srow" style="opacity:.65;font-size:11.5px"><span>🔖 نسخه</span><span dir="ltr">${appVersion()}</span></div>
-    <div class="sfoot">نبرد باستانی — نسخه‌ی ${globalThis.KZ_VER || '۱.۰'} | سرور: ${online ? '<b style="color:#9dfc8a">وصل</b>' : '<b style="color:#ffb4a4">بی‌اتصال</b>'}</div></div>`;
+    <div class="sfoot">نبرد باستانی — نسخه‌ی ${globalThis.KZ_VER || '۱.۰'} | سرور: ${online ? '<b style="color:#9dfc8a">وصل</b>' : '<b style="color:#ffb4a4">بی‌اتصال</b>' + (connErr ? '<div dir="auto" style="font-size:11px;opacity:.8">' + esc(connErr) + '</div>' : '')}</div></div>`;
   document.body.appendChild(el);
   const close = () => { el.classList.add('bye'); setTimeout(() => el.remove(), 250); };
   el.querySelector('.sx').onclick = close; el.addEventListener('pointerdown', e => { if (e.target === el) close(); });

@@ -1,9 +1,9 @@
-v dfd79452bfec
-seq 1797903452509
+v e7d2aba0a430
+seq 1797904068235
 sim 7
 minApp 13
 apk https://parhamnabavi1818-hub.github.io/nabard-bastani/apk/karzar.apk
-f a4feb8038cb7ab21 4282 index.html
+f e8ebbaa2efcdc320 4282 index.html
 f ac9d4a790a200c9e 3994 privacy.html
 f 512c8b83df15a015 691648 lib/three.module.min.js
 f 72125f26c5decd82 110273 lib/addons/loaders/GLTFLoader.js
@@ -30,7 +30,7 @@ f 53730f1128572820 20505 src/hud.js
 f c0998ccbd3f5fd6b 70631 src/localsrv.js
 f 228e390d3b3e1d51 102458 src/main.js
 f 81f44a5913836e9e 84548 src/meta.css
-f 8a27dbb45c5e62ca 133742 src/meta.js
+f f0d23dd4d14b6b96 133335 src/meta.js
 f 0281f73a8097ded4 13394 src/props2.js
 f aa35dc3996e1e65d 65247 src/sim2.js
 f 139958b3ca9f0de3 9673 src/spells.js
