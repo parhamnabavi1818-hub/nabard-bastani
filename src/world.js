@@ -268,8 +268,8 @@ let BLD = null;
 export function setBLD(a) { if (/[?&]old=1/.test(location.search)) return; BLD = a && a.b_tower && a.b_citadel ? a : null; }
 const bldMats = new Map();
 // سپاه سرخ: کاشی و گنبد فیروزه‌ای بافت → لاجوردی/سرخ؛ سپاه فیروزه‌ای دست‌نخورده
-function bldMat(src, side) {
-  const key = src.uuid + '|' + side; if (bldMats.has(key)) return bldMats.get(key);
+function bldMat(src, side, kashi) {
+  const key = src.uuid + '|' + side + (kashi ? '|k' : ''); if (bldMats.has(key)) return bldMats.get(key);
   const m = src.clone(); m.roughness = 0.78; m.metalness = 0.02;
   if (side && src.map && src.map.image) {
     const img = src.map.image, c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
@@ -282,11 +282,24 @@ function bldMat(src, side) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = src.map.flipY; t.anisotropy = 8; m.map = t;
   }
   if (m.map) { m.map.anisotropy = 8; if (m.emissive) { m.emissive.setScalar(1); m.emissiveMap = m.map; m.emissiveIntensity = 0.18; } }
+  if (kashi) { // گنبد و کاشی سپاه: شبکه‌ی لوزی کاشی با بند زرین (به‌جای سطح صاف پلاستیکی)
+    const red = side ? 1 : 0;
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vKW;').replace('#include <project_vertex>', '#include <project_vertex>\nvKW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vKW;').replace('#include <map_fragment>', `#include <map_fragment>
+{ vec3 c = diffuseColor.rgb; float tm = ${red ? 'step(1.8 * c.g, c.r) * step(1.8 * c.b, c.r) * step(0.18, c.r)' : 'step(c.r + 0.06, c.g) * step(c.r + 0.03, c.b)'};
+  vec2 q = vec2(vKW.x + vKW.z, vKW.y * 1.7) * 2.4; float l = min(abs(fract(q.x + q.y) - 0.5), abs(fract(q.x - q.y) - 0.5));
+  float ln = 1.0 - smoothstep(0.025, 0.06, l); vec2 cc = fract(vec2(q.x + q.y, q.x - q.y)) - 0.5; float dot0 = 1.0 - smoothstep(0.1, 0.32, length(cc));
+  vec3 gold = vec3(0.93, 0.76, 0.36); c = mix(c * 0.86, c * 1.1 + 0.03, dot0); c = mix(c, gold * 0.92, ln * 0.6);
+  diffuseColor.rgb = mix(diffuseColor.rgb, c, tm); }`);
+    };
+    m.customProgramCacheKey = () => 'kashi' + red; m.needsUpdate = true;
+  }
   bldMats.set(key, m); return m;
 }
 // سازه‌ی نقاشی‌گونه‌ی دیگر (مثل سربازخانه) با همان رنگ‌آمیزی سپاه؛ اگر مدلش نیامده null
 export function bldBuilding(key, side) { return BLD && BLD[key] ? bldObj(key, side) : null; }
-function bldObj(key, side) { const o = BLD[key].scene.clone(true); o.traverse(c => { if (c.isMesh) { c.material = bldMat(c.material, side); c.castShadow = true; c.receiveShadow = true; } }); addOutline(o, 0.0022); return o; }
+function bldObj(key, side) { const o = BLD[key].scene.clone(true); o.traverse(c => { if (c.isMesh) { c.material = bldMat(c.material, side, 1); c.castShadow = true; c.receiveShadow = true; } }); addOutline(o, 0.0022); return o; }
 // بلندترین سطح تخت نزدیک نقطه (برای جای کماندار روی بام)
 function flatTop(o, x, z) {
   o.updateMatrixWorld(true); const rc = new THREE.Raycaster(new THREE.Vector3(x, 40, z), new THREE.Vector3(0, -1, 0));
