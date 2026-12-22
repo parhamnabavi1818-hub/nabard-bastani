@@ -364,7 +364,7 @@ export function makeUnit(key, side) {
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; ring.scale.setScalar(look.ring || Math.max(0.8, Math.min(1.6, look.h / 1.5)));
   root.add(ring);
   if (look.fly) model.position.y += look.fly;
-  const u = { root, model, mixer, acts, cur: null, look, key, side, dying: 0, fly: look.fly || 0, rider, props: propList }; uRef.u = u; { const cs = globalThis.KZ && globalThis.KZ.CARDS && globalThis.KZ.CARDS[key]; if (cs && cs.speed) u.speedK = Math.max(0.65, Math.min(1.7, cs.speed / 1.2)); }
+  const u = { root, model, mixer, acts, cur: null, look, key, side, dying: 0, tvar: 0.92 + Math.random() * 0.16, fly: look.fly || 0, rider, props: propList }; uRef.u = u; { const cs = globalThis.KZ && globalThis.KZ.CARDS && globalThis.KZ.CARDS[key]; if (cs && cs.speed) u.speedK = Math.max(0.65, Math.min(1.7, cs.speed / 1.2)); }
   const st = makeStatus(look.h); root.add(st); u.status = st;
   play(u, 'idle', 0);
   return u;
@@ -395,7 +395,7 @@ export function makeHero(cfg, side) {
 }
 export function play(u, name, fade) {
   const a = u.acts[name] || (name === 'walk' ? u.acts.move : null) || u.acts.idle; if (!a || u.cur === a) { if (a && (name === 'melee' || name === 'ranged')) { a.reset().play(); } return; }
-  a.reset(); a.enabled = true; a.setEffectiveWeight(1); if (name === 'move' || name === 'walk') a.timeScale = u.speedK || 1; a.play();
+  a.reset(); a.enabled = true; a.setEffectiveWeight(1); if (name === 'move' || name === 'walk') a.timeScale = (u.speedK || 1) * (u.tvar || 1); if (name === 'idle') a.timeScale = u.tvar || 1; if (name === 'idle' || name === 'move' || name === 'walk') a.time = Math.random() * a.getClip().duration; a.play();   // گام و نفسِ هر یار جدا: گروه هم‌زمان مثل مهره‌ی تکراری دیده نشود
   if (u.cur) u.cur.crossFadeTo(a, fade == null ? 0.15 : fade, false);
   u.cur = a;
 }
