@@ -29,7 +29,7 @@ export const LOOK = {
   borj: { proc: 'borj' }, manjanigh: { proc: 'manjanigh' }, sarbaz: { proc: 'sarbaz' }
 };
 // قهرمان‌های واقعی (Hunyuan3D-2 از روی کارت + حرکت Mixamo): models/<key>_hy.glb؛ رنگ‌آمیزی/شنل کارتونی ندارند
-export const REAL = { gordafarid: { propK: 0.68 }, rostam: { propK: 0.5 }, kaveh: { propK: 0.6 }, pahlavan: { propK: 0.6 }, ayyar: { propK: 0.6, lift: 1.38, sat: 1.55 }, arash: { propK: 0.6 }, kamandar: { propK: 0.6 }, hakim: { propK: 0.6, propRotM: { staff: [1, 0, 0] } }, pari: { propK: 0.6, propRotM: { staff: [1, 0, 0] } } };
+export const REAL = { gordafarid: { propK: 0.68 }, rostam: { propK: 0.5 }, kaveh: { propK: 0.6 }, pahlavan: { propK: 0.6 }, ayyar: { propK: 0.6, lift: 1.38, sat: 1.55, scarf: { r: 0.08, t: 0.015, y: 0.085, z: -0.004, tail: 0.2, tilt: -0.12 } }, arash: { propK: 0.6 }, kamandar: { propK: 0.6 }, hakim: { propK: 0.6, propRotM: { staff: [1, 0, 0] } }, pari: { propK: 0.6, propRotM: { staff: [1, 0, 0] } } };
 for (const k in REAL) Object.assign(LOOK[k], { model: k + '_hy', real: 1, hq: 0, cape: null, mats: null, tintAll: null }, REAL[k]);
 for (const k in REAL) LOOK[k].h *= 1.18;   // قهرمان واقعی درشت‌تر: از دوربین بالا بدن و سلاح خوانده شود
 for (const k in LOOK) if (LOOK[k].h) LOOK[k].h *= 1.15;   // یگان‌ها درشت‌تر برای حضور بیشتر در میدان
@@ -256,6 +256,33 @@ function derafshTexture() {
   for (const [x, y] of [[44, 44], [212, 44], [44, 276], [212, 276]]) { g.fillStyle = '#2a8ad8'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); g.fillStyle = '#f0c050'; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
   derafshTex = new THREE.CanvasTexture(c); derafshTex.colorSpace = THREE.SRGBColorSpace; derafshTex.anisotropy = 4; return derafshTex;
 }
+// سربند عیار: نوار رنگ سپاه دور سر با گره زرین و دو دنباله‌ی موّاج پشت سر (از دوربین بالا سپاه را نشان می‌دهد)
+function addScarf(u, look, side) {
+  const model = u.model, sc = look.scarf; model.updateMatrixWorld(true);
+  let head = null; model.traverse(o => { if (o.isBone && (o.name === 'Head' || o.name === 'mixamorigHead')) head = o; });
+  if (!head) return;
+  const h = look.h, grp = new THREE.Group(), R = sc.r * h;
+  const cloth = new THREE.MeshStandardMaterial({ color: TEAM[side].main, emissive: TEAM[side].dark, emissiveIntensity: 0.35, roughness: 0.65, side: THREE.DoubleSide });
+  const gold = new THREE.MeshStandardMaterial({ color: '#f0c050', metalness: 0.35, roughness: 0.35, emissive: '#5a3a06', emissiveIntensity: 0.3 });
+  const band = new THREE.Mesh(new THREE.TorusGeometry(R, sc.t * h, 6, 22), cloth); band.rotation.x = Math.PI / 2; band.scale.set(1.05, 1.02, 1.7); grp.add(band);
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(sc.t * h * 1.7, 8, 6), gold); knot.position.set(0, 0, -R * 1.1); grp.add(knot);
+  const tails = [], TL = sc.tail * h, TW = sc.t * h * 3.2;
+  for (let i = 0; i < 2; i++) {
+    const tg = new THREE.PlaneGeometry(TW, TL, 1, 6); tg.translate(0, -TL / 2, 0);
+    const tm = new THREE.Mesh(tg, cloth); tm.position.set((i - 0.5) * TW * 1.1, 0, -R * 1.15); tm.rotation.set(-0.75, (i - 0.5) * 0.6, (i - 0.5) * 0.5); grp.add(tm);
+    tails.push({ m: tm, base: tg.attributes.position.array.slice(), ph: i * 1.9 });
+  }
+  const hp = new THREE.Vector3(); head.getWorldPosition(hp);
+  const want = new THREE.Matrix4().compose(new THREE.Vector3(hp.x, hp.y + sc.y * h, hp.z + (sc.z || 0) * h), model.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), sc.tilt || 0)), new THREE.Vector3(1, 1, 1));
+  grp.matrix.copy(head.matrixWorld).invert().multiply(want); grp.matrix.decompose(grp.position, grp.quaternion, grp.scale);
+  band.castShadow = true; head.add(grp);   // فقط نوار سایه می‌اندازد (سبک برای گوشی)
+  let tm = Math.random() * 10, flare = 0; const upd = u.mixer.update.bind(u.mixer);
+  u.mixer.update = dt => {
+    upd(dt); tm += dt; flare += ((u.cur === 'move' ? 1 : 0) - flare) * Math.min(1, dt * 3);
+    for (const r of tails) { const a = r.m.geometry.attributes.position; for (let i = 0; i < a.count; i++) { const t = -r.base[i * 3 + 1] / TL; a.array[i * 3 + 2] = r.base[i * 3 + 2] - Math.sin(tm * (3 + flare * 3) + t * 3 + r.ph) * t * h * (0.025 + flare * 0.03) - t * t * h * flare * 0.1; a.array[i * 3] = r.base[i * 3] + Math.sin(tm * 2.3 + r.ph) * t * h * 0.015; } a.needsUpdate = true; }
+    return u.mixer;
+  };
+}
 function addBanner(u, look, side) {
   const model = u.model; model.updateMatrixWorld(true);
   let torso = null, neck = null; model.traverse(o => { if (o.isBone && (o.name === 'Torso' || o.name === 'mixamorigSpine2')) torso = o; if (o.isBone && (o.name === 'Neck' || o.name === 'mixamorigNeck')) neck = o; });
@@ -346,6 +373,7 @@ export function makeUnit(key, side) {
     bone.add(p); p.userData.kind = look.props[hand]; propList.push(p);
   }
   if (look.banner) addBanner({ model, mixer, get cur() { const U = uRef.u; return U && U.cur && U.cur === U.acts.move ? 'move' : ''; } }, look, side);
+  if (look.scarf) addScarf({ model, mixer, get cur() { const U = uRef.u; return U && U.cur && U.cur === U.acts.move ? 'move' : ''; } }, look, side);
   if (look.cape) addCape({ model, mixer, get cur() { const U = uRef.u; return U && U.cur && U.cur === U.acts.move ? 'move' : ''; } }, look, side);
   // سبک کارتونی و دورخط
   if (!look.real) toonify(model, 1.3); else model.traverse(o => { if (!o.isMesh || !o.material) return; o.material = Array.isArray(o.material) ? o.material.map(m => m.map ? realMat(m, side, look) : m) : o.material.map ? realMat(o.material, side, look) : o.material; });   // هر سپاه ماده‌ی خودش: رنگ سپاه روی لباس، نور لبه، رنگ سیرتر
