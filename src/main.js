@@ -28,6 +28,10 @@ let W = 0, H = 0, dpr = 1, world = null;
 // گوشی ضعیف (هسته یا حافظه‌ی کم): از کیفیت سبک‌تر آغاز کن؛ کیفیت با نرخ فریم خودکار پایین‌تر هم می‌رود
 const WEAK = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
 let dprCap = matchMedia('(pointer:coarse)').matches ? (WEAK ? 1.2 : 1.6) : 2, fpsN = 0, fpsT = 0, lowQ = 0, slowN = 0;
+// کیفیت انتخابی مالک (kz_qpick) ماندگار است؛ پایین‌آمدن خودکار فقط برای همان نشست است و ذخیره نمی‌شود.
+// پاک‌سازی یک‌باره: نسخه‌های قبلی افت‌های خودکار را ذخیره می‌کردند و گوشی (مثلاً آیفون در حالت کم‌مصرف با سقف ۳۰ فریم) برای همیشه «کم» می‌ماند
+let QPICK = (() => { try { if (!localStorage.getItem('kz_clean2')) { if (!localStorage.getItem('kz_qpick')) ['kz_dpr', 'kz_gfx', 'kz_noshadow'].forEach(k => localStorage.removeItem(k)); localStorage.setItem('kz_clean2', '1'); } return !!localStorage.getItem('kz_qpick'); } catch (e) { return false; } })();
+let battleT0 = 0;
 try { const q = +localStorage.getItem('kz_dpr'); if (q >= 0.7 && q <= 2) dprCap = q; } catch (e) { }
 function setShadows(on) { if (typeof GFX !== 'undefined') GFX.setShadows(on); renderer.shadowMap.enabled = on; sun.castShadow = on; if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => m.needsUpdate = true); } }); }
 try { if (localStorage.getItem('kz_noshadow') === '1') { lowQ = 2; setTimeout(() => setShadows(false), 0); } } catch (e) { }
@@ -37,16 +41,19 @@ try { if (matchMedia('(pointer:coarse)').matches && !localStorage.getItem('kz_dp
 const GFX = createGfx({ renderer, scene, camera, sun, weak: WEAK });
 function gfxTier() { try { const f = localStorage.getItem('kz_gfx'); if (f !== null && f !== '') return +f; } catch (e) { } return lowQ >= 2 ? 0 : (lowQ === 1 || WEAK || dprCap < 1.4) ? 1 : 2; }
 function perfTick(dt) {
-  if (mode !== 'battle' || document.hidden) { fpsN = fpsT = 0; return; }
+  if (mode !== 'battle' || document.hidden) { fpsN = fpsT = 0; battleT0 = 0; return; }
+  if (QPICK) return;   // مالک خودش کیفیت را برگزیده: دست نزن
+  if (!battleT0) battleT0 = performance.now(); if (performance.now() - battleT0 < 8000) return;   // چند ثانیه‌ی آغاز (ساخت سایه‌زن‌ها) سنجیده نمی‌شود
   fpsN++; fpsT += dt; if (fpsT < 3) return;
   const fps = fpsN / fpsT; fpsN = fpsT = 0;
-  if (fps < 45 && GFX.tier === 2) { GFX.setTier(1); try { localStorage.setItem('kz_gfx', '1'); } catch (e) { } return; } // پله‌ی نخست: بی‌درخشش
-  if (fps < 28 && GFX.tier === 1 && lowQ >= 1) { GFX.setTier(0); try { localStorage.setItem('kz_gfx', '0'); } catch (e) { } return; }
-  if (fps < 42 && dprCap > 1) { dprCap = Math.max(1, +(dprCap - 0.3).toFixed(2)); try { localStorage.setItem('kz_dpr', dprCap); } catch (e) { } resize(); }
+  if (fps >= 45) { slowN = 0; return; }
+  if (++slowN < 2) return; slowN = 0;   // هر پله فقط پس از دو بازه‌ی پیاپی کند
+  if (fps < 45 && GFX.tier === 2) { GFX.setTier(1); return; } // پله‌ی نخست: بی‌درخشش
+  if (fps < 28 && GFX.tier === 1 && lowQ >= 1) { GFX.setTier(0); return; }
+  if (fps < 42 && dprCap > 1) { dprCap = Math.max(1, +(dprCap - 0.3).toFixed(2)); resize(); }
   else if (fps < 30 && dprCap <= 1 && !lowQ) { lowQ = 1; sun.shadow.mapSize.set(1024, 1024); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  else if (fps < 26 && lowQ === 1 && ++slowN >= 2) { lowQ = 2; slowN = 0; setShadows(false); try { localStorage.setItem('kz_noshadow', '1'); } catch (e) { } } // پله‌ی سوم: بی‌سایه
-  else if (fps < 22 && lowQ === 2 && dprCap > 0.75 && ++slowN >= 2) { slowN = 0; dprCap = Math.max(0.75, +(dprCap - 0.125).toFixed(3)); try { localStorage.setItem('kz_dpr', dprCap); } catch (e) { } resize(); } // پله‌ی چهارم: وضوح کمتر از ۱
-  else if (fps >= 26) slowN = 0;
+  else if (fps < 26 && lowQ === 1) { lowQ = 2; setShadows(false); } // پله‌ی سوم: بی‌سایه
+  else if (fps < 22 && lowQ === 2 && dprCap > 0.75) { dprCap = Math.max(0.75, +(dprCap - 0.125).toFixed(3)); resize(); } // پله‌ی چهارم: وضوح کمتر از ۱
 }
 const TILT = (/^(localhost|127\.)/.test(location.hostname) && +new URLSearchParams(location.search).get('tilt')) || 0.95;   // آزمون محلی زاویه‌ی دوربین: ?tilt=
 function resize() {
@@ -1024,7 +1031,7 @@ export async function boot() {
   hud = createHUD({ scene, camera, dom: cv, getBattle: () => B, onPlay: q => (PVP ? pvpIssue(q) : pendingInputs.push(q)), side: () => ME, pl: () => PL, pending: () => PVP ? pvpPending() : null, locked: () => countdown > 0, sfx: n => SND && SND.play(n), toast });
   setProcBuilder(k => makeBuilding({ key: k, side: 0 }).root);
   for (const k of KZ.ORDER) portrait(k);
-  META.init({ replays, startReplay, startWatch, heroPreview, startBattle, startPvp, startLesson, portrait, sfx: n => SND && SND.play(n), toast, setQuality: v => { const ns = !!(v && v < 1); try { if (v) localStorage.setItem('kz_dpr', v); else localStorage.removeItem('kz_dpr'); localStorage.setItem('kz_noshadow', ns ? '1' : '0'); } catch (e) { } dprCap = v || (matchMedia('(pointer:coarse)').matches ? (WEAK ? 1.2 : 1.6) : 2); if (ns !== (lowQ === 2)) setShadows(!ns); lowQ = ns ? 2 : v === 1 ? 1 : 0; slowN = 0; const gt = !v ? null : v >= 1.5 ? (WEAK && v < 2 ? 1 : 2) : v >= 1 ? 1 : 0; try { if (gt === null) localStorage.removeItem('kz_gfx'); else localStorage.setItem('kz_gfx', gt); } catch (e) { } GFX.setTier(gfxTier()); resize(); } });
+  META.init({ replays, startReplay, startWatch, heroPreview, startBattle, startPvp, startLesson, portrait, sfx: n => SND && SND.play(n), toast, setQuality: v => { const ns = !!(v && v < 1); try { if (v) { localStorage.setItem('kz_dpr', v); localStorage.setItem('kz_qpick', '1'); } else { localStorage.removeItem('kz_dpr'); localStorage.removeItem('kz_qpick'); } QPICK = !!v; localStorage.setItem('kz_noshadow', ns ? '1' : '0'); } catch (e) { } dprCap = v || (matchMedia('(pointer:coarse)').matches ? (WEAK ? 1.2 : 1.6) : 2); if (ns !== (lowQ === 2)) setShadows(!ns); lowQ = ns ? 2 : v === 1 ? 1 : 0; slowN = 0; const gt = !v ? null : v >= 1.5 ? (WEAK && v < 2 ? 1 : 2) : v >= 1 ? 1 : 0; try { if (gt === null) localStorage.removeItem('kz_gfx'); else localStorage.setItem('kz_gfx', gt); } catch (e) { } GFX.setTier(gfxTier()); resize(); } });
   $('btnAgain').onclick = () => curMatch && curMatch.war ? META.warAgain() : curMatch && curMatch.ch ? META.chAgain() : curMatch && curMatch.draft ? META.startDraft() : curMatch && curMatch.duo && !curMatch.pvp ? META.startMatch(false, true) : META.startMatch(curMatch && curMatch.ev ? true : undefined); $('btnHome').onclick = showMenu; $('btnReplay').onclick = () => { const L = replays(); if (L[0]) startReplay(L[0]); };
   startDemo(); showMenu();
   if (!/[?&](auto|notut)=1/.test(location.search)) META.tutorialNeed().then(k => { if (k === 'full') startTutorial(); else if (k === 'name') nameScreen(); else if (k === 'done') META.tutorialDone(); });
