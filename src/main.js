@@ -1,7 +1,7 @@
 // کارزار سه‌بعدی — حلقه‌ی اصلی: صحنه، دوربین، همگام‌سازی با موتور قطعی، گلوله‌ها، جلوه‌ها و نوار جان
 import * as THREE from 'three';
 import { buildArena, makeTower, makeCitadel, makeRubble, waveFlag, toX, toZ, TEAM, makeFlag, stylize, bldBuilding } from './world.js';
-import { loadAssets, makeUnit, makeHero, play, ASSETS, LOOK } from './units.js';
+import { loadAssets, makeUnit, makeHero, play, ASSETS, LOOK, hitGlow, cloneMat } from './units.js';
 import { createHUD, portrait, fa, setProcBuilder } from './hud.js';
 import * as META from './meta.js';
 import { loadArt, has as hasArt } from './artimg.js';
@@ -279,6 +279,7 @@ function syncEntities(dt) {
     if (e.c.jump) { const yy = lerp(e.py, e.y, alpha), onBridge = Math.min(Math.abs(e.x - KZ.BR[0]), Math.abs(e.x - KZ.BR[1])) < KZ.BRW; v.model.position.y = (v.baseY0 ?? (v.baseY0 = v.model.position.y)) + (!onBridge && yy > 14.3 && yy < 17.7 ? Math.sin((yy - 14.3) / 3.4 * Math.PI) * 1.4 : 0); }
     // درخشش ضربه
     v.flashT = Math.max(0, (v.flashT || 0) - dt);
+    if (v.hitK > 0) hitGlow(v, dt);
   }
   // مرده‌ها: انیمیشن مرگ و محو شدن
   for (const [id, v] of V) {
@@ -286,9 +287,9 @@ function syncEntities(dt) {
     if (!v.dying) { v.dying = 1; if (v.acts && v.acts.death) play(v, 'death', 0.05); if (!v.building && v.root && TEAM[v.side]) GFX.soul(v.root.position.x, v.root.position.z, TEAM[v.side].light, v.key === 'rostam' || v.key === 'div' || v.key === 'azhdaha' || v.key === 'simorgh' || !!v.hero); if (v.status) v.status.visible = false; }
     v.dying += dt;
     if (v.mixer) v.mixer.update(dt);
-    if (v.dying > 1.3 || v.building) { scene.remove(v.root); V.delete(id); if (v.fadeM) for (const m of v.fadeM) m.dispose(); }
+    if (v.dying > 1.3 || v.building) { scene.remove(v.root); V.delete(id); if (v.fadeM) for (const m of v.fadeM) m.dispose(); if (v.hitM) for (const m of v.hitM) m.dispose(); }
     else if (v.dying > 0.8) {
-      if (!v.fadeM) { v.fadeM = []; v.root.traverse(o => { if (!o.isMesh) return; if (o.userData.outline || (o.material && o.material.side === THREE.BackSide)) { o.visible = false; return; } const arr = Array.isArray(o.material), cl = (arr ? o.material : [o.material]).map(m => { const c = m.clone(); c.transparent = true; v.fadeM.push(c); return c; }); o.material = arr ? cl : cl[0]; }); }
+      if (!v.fadeM) { v.fadeM = []; v.root.traverse(o => { if (!o.isMesh) return; if (o.userData.outline || (o.material && o.material.side === THREE.BackSide)) { o.visible = false; return; } const arr = Array.isArray(o.material), cl = (arr ? o.material : [o.material]).map(m => { const c = cloneMat(m); c.transparent = true; v.fadeM.push(c); return c; }); o.material = arr ? cl : cl[0]; }); }
       const k = Math.min(1, (v.dying - 0.8) / 0.5); for (const m of v.fadeM) m.opacity = 1 - k; v.root.position.y = -k * 0.25;
     }
   }
@@ -420,7 +421,7 @@ function onEvents(ev) {
         else if (e.k === 'fire' || e.k === 'fireb') burst(toX(e.x), 0.6, toZ(e.y), 8, '#ffb03a', 3, 0.4, 0.4, sprites.glow, true, -1);
         else burst(toX(e.x), 0.5, toZ(e.y), 3, '#e8d9b0', 2, 0.15, 0.25, sprites.spark, false, 6);
         break;
-      case 'hit': { const v = V.get(e.id); if (v) v.flashT = 0.16; if (mode !== 'demo' && e.a > 0 && (e.bld || e.a >= 150)) pop(toX(e.x) + (Math.random() - 0.5) * 0.8, e.bld ? 3.6 : 2.6, toZ(e.y), fa(Math.round(e.a)), e.a >= 300 ? '#ffb040' : '#ffffff', e.a >= 300, e.id, e.a); if (e.a >= 80) flash(toX(e.x), e.bld ? 2 : 1.1, toZ(e.y), e.a >= 300 ? 1.6 : 0.9, '#fff6d0', 0.18); } break;
+      case 'hit': { const v = V.get(e.id); if (v) { v.flashT = 0.16; if (!v.building && !v.dying && tNow - (v.hitAt ?? -9) > 0.35) { v.hitK = 1; v.hitAt = tNow; } } if (mode !== 'demo' && e.a > 0 && (e.bld || e.a >= 150)) pop(toX(e.x) + (Math.random() - 0.5) * 0.8, e.bld ? 3.6 : 2.6, toZ(e.y), fa(Math.round(e.a)), e.a >= 300 ? '#ffb040' : '#ffffff', e.a >= 300, e.id, e.a); if (e.a >= 80) flash(toX(e.x), e.bld ? 2 : 1.1, toZ(e.y), e.a >= 300 ? 1.6 : 0.9, '#fff6d0', 0.18); } break;
       case 'die': if (e.k !== 'tower' && e.k !== 'citadel') { smoke(toX(e.x), toZ(e.y), 7, 0.9, '#e8e0d0'); burst(toX(e.x), 0.8, toZ(e.y), 8, '#d8c8ff', 2, 0.22, 0.8, sprites.spark, true, -2.5); } break;
       case 'tower': { if (mode === 'battle') GFX.flash(0.8); GFX.light(toX(e.x), 2.5, toZ(e.y), '#ffb060', 9, 11, 0.8); const tw = towerV[1 - e.side] && towerV[1 - e.side][2]; if (tw && tw.hero) tw.hero.cheer = tNow + 2.5; if (mode === 'battle' && !e.citadel) botEmote(e.side === 1 ? [2, 3, 6] : [1, 0, 7], 0.6); }
         debris(toX(e.x), toZ(e.y), 22, 2.5); flash(toX(e.x), 2.5, toZ(e.y), 6, '#ffd890', 0.5); ringFx(toX(e.x), toZ(e.y), 4, '#fff0c0', 0.7); shake = 1.2; smoke(toX(e.x), toZ(e.y), 26, 2.5, '#7a6a5a'); burst(toX(e.x), 1.5, toZ(e.y), 30, '#c27a45', 7, 0.35, 1.2, sprites.smoke, false, 9); break;

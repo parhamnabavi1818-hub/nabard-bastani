@@ -339,6 +339,25 @@ function realMat(src, side, look) {
   m.customProgramCacheKey = () => 'real2' + v + sat; m.needsUpdate = true;
   REALM.set(key, m); return m;
 }
+// clone خود three قلاب سایه‌زن (نور لبه، رنگ سیر) را کپی نمی‌کند؛ بی‌آن رنگ واحد پس از جداشدن ماده عوض می‌شود
+export function cloneMat(m) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return c; }
+// برق ضربه: واحدِ ضربه‌خورده یک لحظه روشن می‌شود. ماده‌ها فقط برای همان واحد و فقط بار نخست ضربه جدا می‌شوند (برنامه‌ی سایه‌زن مشترک می‌ماند)
+const HIT_W = new THREE.Color('#fff4e0');
+export function hitGlow(v, dt) {
+  if (!v.hitM) {
+    v.hitM = [];
+    v.model.traverse(o => {
+      if (!o.isMesh || !o.material || o.userData.outline || o.material.side === THREE.BackSide) return;
+      const cl = m => { if (!m.emissive) return m; const c = cloneMat(m); c.userData.e0 = m.emissiveIntensity; c.userData.c0 = m.emissive.clone(); c.userData.real = !!m.emissiveMap; v.hitM.push(c); return c; };
+      o.material = Array.isArray(o.material) ? o.material.map(cl) : cl(o.material);
+    });
+  }
+  v.hitK = Math.max(0, v.hitK - dt * 7); const k = v.hitK * v.hitK;
+  for (const m of v.hitM) {
+    if (m.userData.real) m.emissiveIntensity = m.userData.e0 + k * 2.0;
+    else { m.emissive.copy(m.userData.c0).lerp(HIT_W, k * 0.42); m.emissiveIntensity = m.userData.e0 + (1 - m.userData.e0) * k; }
+  }
+}
 export function makeUnit(key, side) {
   const uRef = {};
   const look = LOOK[key]; if (!look || look.proc) return null;
