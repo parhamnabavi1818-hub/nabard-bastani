@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 
 // گرادیان سه‌پله‌ی نور (تاریک، میانه، روشن)
-const GRAD = (() => {
-  const d = new Uint8Array([110, 190, 255]);
-  const t = new THREE.DataTexture(d, 3, 1, THREE.RedFormat);
-  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
+const GRAD = (() => { // گذار نرم نور به سایه به‌جای سه پله‌ی زمخت
+  const n = 64, d = new Uint8Array(n); for (let i = 0; i < n; i++) { let t = i / (n - 1); t = Math.min(1, Math.max(0, (t - 0.36) / 0.44)); d[i] = 92 + 163 * t * t * (3 - 2 * t); }
+  const t = new THREE.DataTexture(d, n, 1, THREE.RedFormat);
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 })();
 
 const toonCache = new WeakMap();
@@ -48,7 +48,7 @@ const outlineMats = {};
 export function outlineMaterial(width, color) {
   const key = width + '|' + color;
   if (outlineMats[key]) return outlineMats[key];
-  const m = new THREE.MeshBasicMaterial({ color: color || '#1b0e08', side: THREE.BackSide });
+  const m = new THREE.MeshBasicMaterial({ color: color || '#2c1a12', side: THREE.BackSide });
   m.onBeforeCompile = sh => {
     sh.uniforms.olw = { value: width };
     sh.vertexShader = 'uniform float olw;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>

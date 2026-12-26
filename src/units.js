@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { TEAM } from './world.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TEAM, plainGeo } from './world.js';
 import { toon, toonify, addOutline, addTeamRim } from './style3d.js';
 import { makeProp2 } from './props2.js';
 
@@ -16,7 +17,7 @@ export const LOOK = {
   gordafarid: { model: 'gordafarid', h: 2.27, hq: 1, cape: 'team', capeW: 0.28, capeL: 0.44, rig: 'human', mats: { Skin: SKIN, Armor: '#d9dee4', Armor_Dark: '#5b636c', Detail: '#e9b949', Red: 'team', Hair: '#2a170d' }, props: { R: 'sword', L: 'shield' } },
   rostam: { model: 'rostam', h: 2.84, hq: 1, cape: 'team', capeW: 0.34, capeL: 0.5, rig: 'human', mats: { Skin: SKIN2, Armor: '#d98a2b', Armor_Dark: '#5a3418', Detail: '#2a1608', Red: 'team' }, props: { R: 'gorz' }, propK: 0.5 },
   div: { model: 'yeti', h: 3.81, rig: 'monster', tint: null, props: {} },
-  divcheh: { model: 'goblin', h: 1.4, rig: 'human', mats: { Skin: '#7fa33a', Face: null }, props: { R: 'spear' } },
+  divcheh: { model: 'goblin', h: 1.4, rig: 'human', mats: { Skin: '#6f8f4a', Face: null }, props: { R: 'spear' } },
   zanbur: { model: 'armabee', h: 1.01, rig: 'fly', fly: 1.5, props: {} },
   pahlavan: { model: 'viking', h: 1.96, hq: 1, rig: 'human', mats: { Skin: SKIN2, Light: '#efe2c4', Main: 'team', Pants: '#2a1d16', Hair: '#1a0f08', Face: null }, props: { R: 'mil', L: 'shield' } },
   gav: { model: 'bull', h: 2.13, rig: 'animal', props: {}, ring: 1.4 },
@@ -31,7 +32,7 @@ export const LOOK = {
 // قهرمان‌های واقعی (Hunyuan3D-2 از روی کارت + حرکت Mixamo): models/<key>_hy.glb؛ رنگ‌آمیزی/شنل کارتونی ندارند
 export const REAL = { gordafarid: { propK: 0.68 }, rostam: { propK: 0.5 }, kaveh: { propK: 0.6 }, pahlavan: { propK: 0.6 }, ayyar: { propK: 0.6, lift: 1.38, sat: 1.55, scarf: { r: 0.08, t: 0.015, y: 0.085, z: -0.004, tail: 0.2, tilt: -0.12 } }, arash: { propK: 0.6 }, kamandar: { propK: 0.6 }, hakim: { propK: 0.6, propRotM: { staff: [1, 0, 0] } }, pari: { propK: 0.6, propRotM: { staff: [1, 0, 0] } } };
 for (const k in REAL) Object.assign(LOOK[k], { model: k + '_hy', real: 1, hq: 0, cape: null, mats: null, tintAll: null }, REAL[k]);
-for (const k in REAL) LOOK[k].h *= 1.18;   // قهرمان واقعی درشت‌تر: از دوربین بالا بدن و سلاح خوانده شود
+for (const k in LOOK) if (LOOK[k].h) LOOK[k].h *= REAL[k] ? 1.36 : 1.04;   // قهرمان واقعی درشت‌تر: از دوربین بالا بدن و سلاح خوانده شود
 for (const k in LOOK) if (LOOK[k].h) LOOK[k].h *= 1.15;   // یگان‌ها درشت‌تر برای حضور بیشتر در میدان
 // چرخش سلاح روی دست Mixamo (ضریب ۹۰ درجه دور x,y,z) — با public/proptest.html آزموده می‌شود
 const MIXROT = { sword: [0, 0, -1], dagger: [0, 0, -1], hammer: [0, 0, -1], mil: [0, 0, -1], staff: [0, 0, -1], gorz: [0, 0, -1], shield: [0, 0, 0], bow: [0, 1, 0], bigbow: [0, 1, 0] };
@@ -70,7 +71,22 @@ export async function loadAssets(list, onProgress) {
 // ---------- سلاح‌ها (کم‌چندضلعی، هم‌سبک مدل‌ها) ----------
 const PM = {};
 function pm(c, o) { return PM[c] || (PM[c] = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.6, flatShading: true }, o || {}))); }
+// سلاح یک‌تکه: قطعه‌های هم‌جنس (رنگ و براقی یکسان) در یک هندسه؛ حاصل برای همه‌ی یگان‌ها مشترک است
+const PROPC = new Map();
 export function makeProp(kind, side, hq) {
+  const key = kind + '|' + side + '|' + (hq ? 1 : 0); let tpl = PROPC.get(key);
+  if (!tpl) { tpl = packProp(makeProp1(kind, side, hq)); PROPC.set(key, tpl); }
+  const g = tpl.clone(true); g.userData = Object.assign({}, tpl.userData); return g;
+}
+function packProp(g) {
+  let live = false; g.traverse(o => { if (o !== g && (o.isSprite || o.isLight || o.isInstancedMesh)) live = true; }); if (live) return g;
+  g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert(), by = new Map();
+  g.traverse(o => { if (!o.isMesh || Array.isArray(o.material) || !o.geometry.attributes.uv || !o.geometry.attributes.normal || o.userData.outline) return; const m = o.material, k = [m.type, m.color && m.color.getHexString(), m.roughness, m.metalness, m.emissive && m.emissive.getHexString(), m.emissiveIntensity, m.map && m.map.uuid, m.transparent, m.opacity, m.side, m.blending].join('|'); if (!by.has(k)) by.set(k, []); by.get(k).push(o); });
+  for (const L of by.values()) { if (L.length < 2) continue; let m = null; try { m = mergeGeometries(L.map(o => plainGeo(o.geometry).applyMatrix4(inv.clone().multiply(o.matrixWorld)))); } catch (e) { } if (!m) continue; const M0 = new THREE.Mesh(m, L[0].material); M0.castShadow = L.some(o => o.castShadow); for (const o of L) if (o.children.length) { return g; } for (const o of L) o.parent.remove(o); g.add(M0); }
+  let best = null, bn = 0; g.traverse(o => { if (o.isMesh && o.castShadow) { o.geometry.computeBoundingSphere(); const r = o.geometry.boundingSphere.radius; if (r > bn) { bn = r; best = o; } } }); g.traverse(o => { if (o.isMesh) o.castShadow = o === best; });   // سایه فقط از بزرگ‌ترین قطعه
+  return g;
+}
+function makeProp1(kind, side, hq) {
   if (hq) { const p2 = makeProp2(kind, side); if (p2) return p2; }   // قهرمان واقعی: سلاح پرجزئیات
   const g = new THREE.Group(), tm = TEAM[side];
   const add = (geo, mat, x, y, z, rx, ry, rz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.rotation.set(rx || 0, ry || 0, rz || 0); m.castShadow = true; g.add(m); return m; };
@@ -188,7 +204,7 @@ function buildSimorgh(key, side, look) {
   for (const sx of [-1, 1]) { const l = add(new THREE.CylinderGeometry(0.04, 0.03, 0.3, 6), beakM, sx * 0.15, -0.45, 0.05); l.rotation.x = 0.6; }
   // اندازه و جای پرواز
   const s = look.h / 2.1; model.scale.setScalar(s); bird.position.y = 0.55;
-  toonify(model, 1); addOutline(model, 0.0035);
+  toonify(model, 1); addOutline(model, 0.002);
   model.position.y += look.fly || 0;
   // انیمیشن ساختگی سازگار با mixer
   const mixer = { t: Math.random() * 6, timeScale: 1, update(dt) {
@@ -396,7 +412,7 @@ export function makeUnit(key, side) {
   if (look.cape) addCape({ model, mixer, get cur() { const U = uRef.u; return U && U.cur && U.cur === U.acts.move ? 'move' : ''; } }, look, side);
   // سبک کارتونی و دورخط
   if (!look.real) toonify(model, 1.3); else model.traverse(o => { if (!o.isMesh || !o.material) return; o.material = Array.isArray(o.material) ? o.material.map(m => m.map ? realMat(m, side, look) : m) : o.material.map ? realMat(o.material, side, look) : o.material; });   // هر سپاه ماده‌ی خودش: رنگ سپاه روی لباس، نور لبه، رنگ سیرتر
-  if (!look.real) addOutline(model, look.ol || 0.0045);   // مدل واقعی: خط دور کارتونی روی سطح ناصاف، صورت را خط‌خطی می‌کند
+  if (!look.real) addOutline(model, look.ol || 0.0022);   // مدل واقعی: خط دور کارتونی روی سطح ناصاف، صورت را خط‌خطی می‌کند
   // سوار روی اسب
   let rider = null;
   if (look.rider) {

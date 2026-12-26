@@ -1,6 +1,7 @@
 // کارزار سه‌بعدی — حلقه‌ی اصلی: صحنه، دوربین، همگام‌سازی با موتور قطعی، گلوله‌ها، جلوه‌ها و نوار جان
 import * as THREE from 'three';
-import { buildArena, makeTower, makeCitadel, makeRubble, waveFlag, toX, toZ, TEAM, makeFlag, stylize, bldBuilding } from './world.js';
+import { PHONE, WEAK } from './look.js';
+import { buildArena, makeTower, makeCitadel, makeRubble, waveFlag, toX, toZ, TEAM, makeFlag, stylize, bldBuilding, cullDeco } from './world.js';
 import { loadAssets, makeUnit, makeHero, play, ASSETS, LOOK, hitGlow, cloneMat } from './units.js';
 import { createHUD, portrait, fa, setProcBuilder } from './hud.js';
 import * as META from './meta.js';
@@ -12,8 +13,9 @@ const SND = globalThis.SND;
 const KZ = globalThis.KZ;
 const cv = document.getElementById('gl'), ov = document.getElementById('ov'), octx = ov.getContext('2d');
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
-renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.debug.checkShaderErrors = /^(localhost|127\.)/.test(location.hostname) && /[?&]shaders=1/.test(location.search);   // بررسی خطای سایه‌زن، نخ اصلی را وسط نبرد نگه می‌داشت
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#8ec9f0'); scene.fog = new THREE.Fog('#9fd0f2', 50, 110);
 const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 200);
@@ -26,34 +28,37 @@ scene.add(sun); scene.add(sun.target);
 let W = 0, H = 0, dpr = 1, world = null;
 // گوشی: وضوح کمتر از همان آغاز؛ اگر نبرد کمتر از ۴۲ فریم در ثانیه بود، باز هم پایین می‌آید (تا ۱)
 // گوشی ضعیف (هسته یا حافظه‌ی کم): از کیفیت سبک‌تر آغاز کن؛ کیفیت با نرخ فریم خودکار پایین‌تر هم می‌رود
-const WEAK = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
-let dprCap = matchMedia('(pointer:coarse)').matches ? (WEAK ? 1.2 : 1.6) : 2, fpsN = 0, fpsT = 0, lowQ = 0, slowN = 0;
+const AUTO_DPR = PHONE ? (WEAK ? 1.5 : 2.4) : 2;
+let dprCap = AUTO_DPR, fpsN = 0, fpsT = 0, lowQ = 0, slowN = 0;
 // کیفیت انتخابی مالک (kz_qpick) ماندگار است؛ پایین‌آمدن خودکار فقط برای همان نشست است و ذخیره نمی‌شود.
 // پاک‌سازی یک‌باره: نسخه‌های قبلی افت‌های خودکار را ذخیره می‌کردند و گوشی (مثلاً آیفون در حالت کم‌مصرف با سقف ۳۰ فریم) برای همیشه «کم» می‌ماند
 let QPICK = (() => { try { if (!localStorage.getItem('kz_clean2')) { if (!localStorage.getItem('kz_qpick')) ['kz_dpr', 'kz_gfx', 'kz_noshadow'].forEach(k => localStorage.removeItem(k)); localStorage.setItem('kz_clean2', '1'); } return !!localStorage.getItem('kz_qpick'); } catch (e) { return false; } })();
 let battleT0 = 0;
-try { const q = +localStorage.getItem('kz_dpr'); if (q >= 0.7 && q <= 2) dprCap = q; } catch (e) { }
+try { const q = +localStorage.getItem('kz_dpr'); if (q >= 0.7 && q <= 2) dprCap = q === 2 ? 3 : q; } catch (e) { }
 function setShadows(on) { if (typeof GFX !== 'undefined') GFX.setShadows(on); renderer.shadowMap.enabled = on; sun.castShadow = on; if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => m.needsUpdate = true); } }); }
 try { if (localStorage.getItem('kz_noshadow') === '1') { lowQ = 2; setTimeout(() => setShadows(false), 0); } } catch (e) { }
-// گوشی در حالت «خودکار»: تصویر تمیز و روان — بی‌سایه‌ی زنده و بی‌پس‌پردازش؛ سایه‌ی نرم زیر یگان‌ها و پای برج‌ها می‌ماند. «کیفیت بالا» در تنظیمات همه را برمی‌گرداند
-try { if (matchMedia('(pointer:coarse)').matches && !localStorage.getItem('kz_dpr') && lowQ < 2) { if (!localStorage.getItem('kz_clean1')) { localStorage.removeItem('kz_gfx'); localStorage.setItem('kz_clean1', '1'); } lowQ = 2; setTimeout(() => setShadows(false), 0); } } catch (e) { }
+// گوشی واقعاً ضعیف (نه آیفون) در حالت «خودکار»: بی‌سایه‌ی زنده؛ سایه‌ی نرم زیر یگان‌ها می‌ماند. بقیه‌ی گوشی‌ها سایه و وضوح کامل دارند
+if (WEAK && PHONE && !QPICK && lowQ < 2) { lowQ = 2; setTimeout(() => setShadows(false), 0); }
+if (PHONE) sun.shadow.mapSize.set(1536, 1536);
 // لایه‌ی گرافیک پیشرفته (gfx.js): پله‌ی ۲ درخشش + رنگ‌بندی، پله‌ی ۱ فقط رنگ‌بندی، پله‌ی ۰ کشیدن مستقیم
 const GFX = createGfx({ renderer, scene, camera, sun, weak: WEAK });
-function gfxTier() { try { const f = localStorage.getItem('kz_gfx'); if (f !== null && f !== '') return +f; } catch (e) { } return lowQ >= 2 ? 0 : (lowQ === 1 || WEAK || dprCap < 1.4) ? 1 : 2; }
+function gfxTier() { return 0; }   // رنگ‌پردازی حالا درون سایه‌زن‌هاست (look.js)؛ گذر جدا لازم نیست
+// افت خودکار فقط وقتی واقعاً کمک کند: اگر پس از یک پله نرخ فریم بالا نرفت (مثلاً سقف ۳۰ فریم حالت کم‌مصرف آیفون)، کیفیت برمی‌گردد و دیگر دست نمی‌خورد
+let perfStep = 0, perfPrev = 0, perfUndo = null, perfLock = false;
 function perfTick(dt) {
   if (mode !== 'battle' || document.hidden) { fpsN = fpsT = 0; battleT0 = 0; return; }
-  if (QPICK) return;   // مالک خودش کیفیت را برگزیده: دست نزن
-  if (!battleT0) battleT0 = performance.now(); if (performance.now() - battleT0 < 8000) return;   // چند ثانیه‌ی آغاز (ساخت سایه‌زن‌ها) سنجیده نمی‌شود
-  fpsN++; fpsT += dt; if (fpsT < 3) return;
+  if (QPICK || perfLock) return;   // مالک خودش کیفیت را برگزیده: دست نزن
+  if (!battleT0) battleT0 = performance.now(); if (performance.now() - battleT0 < 5000) return;   // چند ثانیه‌ی آغاز (ساخت سایه‌زن‌ها) سنجیده نمی‌شود
+  fpsN++; fpsT += dt; if (fpsT < 2) return;
   const fps = fpsN / fpsT; fpsN = fpsT = 0;
-  if (fps >= 45) { slowN = 0; return; }
-  if (++slowN < 2) return; slowN = 0;   // هر پله فقط پس از دو بازه‌ی پیاپی کند
-  if (fps < 45 && GFX.tier === 2) { GFX.setTier(1); return; } // پله‌ی نخست: بی‌درخشش
-  if (fps < 28 && GFX.tier === 1 && lowQ >= 1) { GFX.setTier(0); return; }
-  if (fps < 42 && dprCap > 1) { dprCap = Math.max(1, +(dprCap - 0.3).toFixed(2)); resize(); }
-  else if (fps < 30 && dprCap <= 1 && !lowQ) { lowQ = 1; sun.shadow.mapSize.set(1024, 1024); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  else if (fps < 26 && lowQ === 1) { lowQ = 2; setShadows(false); } // پله‌ی سوم: بی‌سایه
-  else if (fps < 22 && lowQ === 2 && dprCap > 0.75) { dprCap = Math.max(0.75, +(dprCap - 0.125).toFixed(3)); resize(); } // پله‌ی چهارم: وضوح کمتر از ۱
+  if (perfUndo && fps < perfPrev * 1.1) { perfUndo(); perfUndo = null; perfLock = true; return; }
+  perfUndo = null;
+  if (fps >= 48) { slowN = 0; return; }
+  if (++slowN < 2) return; slowN = 0; perfPrev = fps;
+  const old = dprCap;
+  // فقط وضوح کم می‌شود: خاموش‌کردن سایه وسط نبرد همه‌ی سایه‌زن‌ها را از نو می‌ساخت و خودش ۲ ثانیه مکث می‌داد
+  const floor = fps < 28 ? 0.9 : 1.25; if (dprCap <= floor) return;
+  dprCap = Math.max(floor, +(dprCap * 0.8).toFixed(2)); resize(); perfUndo = () => { dprCap = old; resize(); };
 }
 const TILT = (/^(localhost|127\.)/.test(location.hostname) && +new URLSearchParams(location.search).get('tilt')) || 0.95;   // آزمون محلی زاویه‌ی دوربین: ?tilt=
 function resize() {
@@ -72,7 +77,9 @@ function resize() {
   const d = Math.max(dh, dw) + 2;
   camera.position.set(0, Math.sin(tilt) * d, Math.cos(tilt) * d + 1.5);
   const lz = 1.5 + (bar ? (bar / H) * 6 : 0);
+  if (scene.fog) { scene.fog.near = d * 1.12; scene.fog.far = d * 2.7; }   // مه فقط روی دوردست، نه روی نیمه‌ی حریف
   if (ME === 1) { camera.position.z = -camera.position.z; camera.lookAt(0, 0, -lz); } else camera.lookAt(0, 0, lz);
+  cullDeco(camera, bar / H);
   camera.updateProjectionMatrix();
 }
 
@@ -148,12 +155,22 @@ function beam(x, z, color) {
 const chunkGeo = new THREE.BoxGeometry(0.32, 0.22, 0.32);
 let chunkMats = null;
 function debris(x, z, n, y0) {
-  if (!chunkMats) chunkMats = ['#c27a45', '#a8603a', '#137c8b', '#efe4c8'].map(c => new THREE.MeshToonMaterial({ color: c }));
+  if (!chunkMats) chunkMats = ['#d9b88a', '#b99468', '#8f7350', '#efe4c8'].map(c => new THREE.MeshToonMaterial({ color: c }));
   for (let i = 0; i < n; i++) {
     const o = new THREE.Mesh(chunkGeo, chunkMats[i % 4]); o.castShadow = true; o.position.set(x + (Math.random() - 0.5), y0 || 2, z + (Math.random() - 0.5));
-    o.scale.setScalar(0.6 + Math.random() * 1.2);
+    o.scale.set(0.35 + Math.random() * 0.6, 0.3 + Math.random() * 0.5, 0.35 + Math.random() * 0.6);
     const v = new THREE.Vector3((Math.random() - 0.5) * 9, 4 + Math.random() * 6, (Math.random() - 0.5) * 9), w = new THREE.Vector3(Math.random() * 8, Math.random() * 8, 0);
     addFx(o, 1.6, (f, dt, k) => { if (o.position.y > 0.12) { o.position.addScaledVector(v, dt); v.y -= 20 * dt; o.rotation.x += w.x * dt; o.rotation.y += w.y * dt; } else { o.position.y = 0.12; v.multiplyScalar(0.8); } if (k > 0.75) o.scale.multiplyScalar(0.9); });
+  }
+}
+// گرم‌کردن: سایه‌زن همه‌ی یگان‌ها در منو و پشت صحنه ساخته می‌شود تا نخستین ورود هر یگان به نبرد پرش نداشته باشد
+const WARM = [];   // نگه‌داشتن ماده‌ها تا سایه‌زن‌های آماده آزاد نشوند
+async function warmUp() {
+  if (!renderer.compileAsync) return;
+  for (const k of KZ.ORDER) {
+    const g = new THREE.Group(); try { if (!LOOK[k] || LOOK[k].proc) continue; for (const s of [0, 1]) { const u = makeUnit(k, s); if (u) { if (u.status) u.status.traverse(o => { o.visible = true; }); g.add(u.root); } } await renderer.compileAsync(g, camera, scene);
+      g.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && !o.material.transparent) { o.material = cloneMat(o.material); o.material.transparent = true; } }); WARM.push(g); await renderer.compileAsync(g, camera, scene); } catch (e) { }   // دور دوم: حالت محوشدن هنگام مرگ
+    await new Promise(r => setTimeout(r, 60));
   }
 }
 function flash(x, y, z, size, color, life) { const s = spr(sprites.glow, color || '#fff3c0', size, true); s.position.set(x, y, z); addFx(s, life || 0.3, (f, dt, k) => { s.scale.setScalar(size * (0.6 + k * 0.8)); s.material.opacity = 1 - k; }); }
@@ -1052,9 +1069,9 @@ export async function boot() {
   hud = createHUD({ scene, camera, dom: cv, getBattle: () => B, onPlay: q => (PVP ? pvpIssue(q) : pendingInputs.push(q)), side: () => ME, pl: () => PL, pending: () => PVP ? pvpPending() : null, locked: () => countdown > 0, sfx: n => SND && SND.play(n), toast });
   setProcBuilder(k => makeBuilding({ key: k, side: 0 }).root);
   for (const k of KZ.ORDER) portrait(k);
-  META.init({ replays, startReplay, startWatch, heroPreview, startBattle, startPvp, startLesson, portrait, sfx: n => SND && SND.play(n), toast, setQuality: v => { const ns = !!(v && v < 1); try { if (v) { localStorage.setItem('kz_dpr', v); localStorage.setItem('kz_qpick', '1'); } else { localStorage.removeItem('kz_dpr'); localStorage.removeItem('kz_qpick'); } QPICK = !!v; localStorage.setItem('kz_noshadow', ns ? '1' : '0'); } catch (e) { } dprCap = v || (matchMedia('(pointer:coarse)').matches ? (WEAK ? 1.2 : 1.6) : 2); if (ns !== (lowQ === 2)) setShadows(!ns); lowQ = ns ? 2 : v === 1 ? 1 : 0; slowN = 0; const gt = !v ? null : v >= 1.5 ? (WEAK && v < 2 ? 1 : 2) : v >= 1 ? 1 : 0; try { if (gt === null) localStorage.removeItem('kz_gfx'); else localStorage.setItem('kz_gfx', gt); } catch (e) { } GFX.setTier(gfxTier()); resize(); } });
+  META.init({ replays, startReplay, startWatch, heroPreview, startBattle, startPvp, startLesson, portrait, sfx: n => SND && SND.play(n), toast, setQuality: v => { const ns = !!(v && v < 1); try { if (v) { localStorage.setItem('kz_dpr', v); localStorage.setItem('kz_qpick', '1'); } else { localStorage.removeItem('kz_dpr'); localStorage.removeItem('kz_qpick'); } QPICK = !!v; localStorage.setItem('kz_noshadow', ns ? '1' : '0'); } catch (e) { } dprCap = v === 2 ? 3 : v || AUTO_DPR; perfLock = false; perfUndo = null; if (ns !== (lowQ === 2)) setShadows(!ns); lowQ = ns ? 2 : v === 1 ? 1 : 0; slowN = 0; const gt = !v ? null : v >= 1.5 ? (WEAK && v < 2 ? 1 : 2) : v >= 1 ? 1 : 0; try { if (gt === null) localStorage.removeItem('kz_gfx'); else localStorage.setItem('kz_gfx', gt); } catch (e) { } GFX.setTier(gfxTier()); resize(); } });
   $('btnAgain').onclick = () => curMatch && curMatch.war ? META.warAgain() : curMatch && curMatch.ch ? META.chAgain() : curMatch && curMatch.draft ? META.startDraft() : curMatch && curMatch.duo && !curMatch.pvp ? META.startMatch(false, true) : META.startMatch(curMatch && curMatch.ev ? true : undefined); $('btnHome').onclick = showMenu; $('btnReplay').onclick = () => { const L = replays(); if (L[0]) startReplay(L[0]); };
-  startDemo(); showMenu();
+  startDemo(); showMenu(); setTimeout(warmUp, 600);
   if (!/[?&](auto|notut)=1/.test(location.search)) META.tutorialNeed().then(k => { if (k === 'full') startTutorial(); else if (k === 'name') nameScreen(); else if (k === 'done') META.tutorialDone(); });
   if (/[?&]auto=1/.test(location.search)) setTimeout(() => META.startMatch(), 800);
   if (SND) addEventListener('pointerdown', function u() { SND.ensure(); if (mode === 'demo') SND.music('menu'); removeEventListener('pointerdown', u); });

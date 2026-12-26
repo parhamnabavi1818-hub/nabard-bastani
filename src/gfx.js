@@ -49,9 +49,9 @@ function rng(s) { return () => { s = (s * 1664525 + 1013904223) >>> 0; return s 
 export function createGfx({ renderer, scene, camera, sun, weak }) {
   const G = { tier: 0, shadows: true, t: 0 };
   // ---------- نور پشتی سرد: پهلوان‌ها از پس‌زمینه جدا می‌شوند ----------
-  sun.position.set(-7, 30, 9); sun.color.set('#fff0d6'); sun.intensity = 3.0;
+  sun.position.set(-13, 24, 11); sun.color.set('#fff0d6'); sun.intensity = 3.0;
   Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 20, bottom: -20 }); sun.shadow.camera.updateProjectionMatrix();
-  scene.traverse(o => { if (o.isHemisphereLight) { o.color.set('#fff2dc'); o.groundColor.set('#4f7a5a'); o.intensity = 1.35; } });
+  scene.traverse(o => { if (o.isHemisphereLight) { o.color.set('#dbe8ff'); o.groundColor.set('#7d8a58'); o.intensity = 1.35; } });
   const rim = new THREE.DirectionalLight('#a8dcff', 0.85); rim.position.set(9, 16, -20); scene.add(rim); scene.add(rim.target);
   // ---------- آسمان گرادیانی با هاله‌ی خورشید ----------
   const skyMat = new THREE.ShaderMaterial({
@@ -162,7 +162,7 @@ export function createGfx({ renderer, scene, camera, sun, weak }) {
     lightsTick(dt); waterU.uT.value = t; spellsTick(dt);
     for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.age += dt; const k = p.age / p.life; if (k >= 1) { scene.remove(p.o); p.o.material.dispose(); parts.splice(i, 1); continue; } p.upd(p, dt, k); }
     for (const b of blobs) if (!b.parent) blobs.delete(b);
-    if (flashV > 0) flashV = Math.max(0, flashV - dt * 3);
+    if (flashV > 0) { flashV = Math.max(0, flashV - dt * 3); if (!grade && G.expo) renderer.toneMappingExposure = G.expo * (1 + flashV * 0.35); }
     if (grade) grade.uniforms.uFlash.value = flashV * 0.35;
   };
 
@@ -204,14 +204,14 @@ export function createGfx({ renderer, scene, camera, sun, weak }) {
     { n: 'گلشن', top: '#6080c8', mid: '#f0b0c8', hor: '#ffd0d8', sun: '#ffd8d0', si: 3.0, warm: [1.05, 0.98, 1.0], fog: '#f0c8d0', hemi: 1.3 },
     { n: 'جهان‌نما', top: '#2a8090', mid: '#90d8d0', hor: '#e8ffe8', sun: '#f0fff0', si: 3.1, warm: [0.97, 1.02, 1.0], fog: '#a8dcd4', hemi: 1.4 },
     { n: 'پهلوان‌پور', top: '#506078', mid: '#a8b8c8', hor: '#e0d8c8', sun: '#e8e0d0', si: 2.7, warm: [1.0, 1.0, 1.02], fog: '#b8c0c8', hemi: 1.35 },
-    { n: 'تخت', top: '#0c1230', mid: '#26346a', hor: '#a07850', sun: '#b8c8ff', si: 1.5, warm: [0.88, 0.95, 1.16], fog: '#28345a', hemi: 0.6, expo: 0.62 }
+    { n: 'تخت', top: '#0c1230', mid: '#26346a', hor: '#a07850', sun: '#b8c8ff', si: 1.5, warm: [0.88, 0.95, 1.16], fog: '#28345a', hemi: 0.85, expo: 0.82 }
   ];
   G.mood = -1;
   G.setMood = (i) => {
     i = Math.max(0, Math.min(MOODS.length - 1, i | 0)); if (i === G.mood) return; G.mood = i; const M = MOODS[i];
     skyMat.uniforms.top.value.set(M.top); skyMat.uniforms.mid.value.set(M.mid); skyMat.uniforms.hor.value.set(M.hor);
-    sun.color.set(M.sun); sun.intensity = M.si; renderer.toneMappingExposure = 1.12 * (M.expo || 1); if (scene.fog) scene.fog.color.set(M.fog);
-    scene.traverse(o => { if (o.isHemisphereLight) o.intensity = M.hemi; });
+    sun.color.set(M.sun); sun.color.r *= M.warm[0]; sun.color.g *= M.warm[1]; sun.color.b *= M.warm[2]; sun.intensity = M.si * 1.12; G.expo = 1.1 * (M.expo || 1); renderer.toneMappingExposure = G.expo; if (scene.fog) scene.fog.color.set(M.fog);
+    scene.traverse(o => { if (o.isHemisphereLight) o.intensity = M.hemi * 0.92; });
     GradeShader.uniforms.uWarm.value.set(M.warm[0], M.warm[1], M.warm[2]); if (grade) grade.uniforms.uWarm.value.set(M.warm[0], M.warm[1], M.warm[2]);
     motes.material.color.set(i === 8 ? '#bfe0ff' : '#fff3d0'); motes.material.size = i === 8 ? 0.22 : 0.16; // شب باغ تخت: کرم‌شب‌تاب
     if (G.onMood) G.onMood(i, M);

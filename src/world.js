@@ -1,5 +1,6 @@
 // کارزار سه‌بعدی — جهان: باغ ایرانی، حوض، پل‌ها، برج‌ها و ارگ ایرانی (ساخته‌شده با کد)
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon, toonify, addOutline } from './style3d.js';
 import * as ART from './artimg.js';
 
@@ -114,7 +115,21 @@ function groundTexture() {
   const S = 96, k = S / 64, W = KZ.AW * S, H = KZ.AH * S; // وضوح ۱٫۵ برابر برای زمین تیز
   return canvasTex(W, H, (g) => {
     const R = rnd(1405);
-    if (ART.has('tex', 'grass')) { g.fillStyle = mirrorPat(g, ART.get('tex', 'grass'), 0.85 * k); g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(118,186,72,.30)'; g.fillRect(0, 0, W, H); { /* وسط میدان آرام‌تر تا یگان‌ها جدا دیده شوند؛ گل‌ها کنار دیوارها پررنگ می‌مانند */ const e = 1.5 * S, cg = document.createElement('canvas'); cg.width = 64; cg.height = 96; const q = cg.getContext('2d'); const im = q.createImageData(64, 96); for (let y = 0; y < 96; y++) for (let x = 0; x < 64; x++) { const d = Math.min(x + 0.5, 63.5 - x) / 64 * W, d2 = Math.min(y + 0.5, 95.5 - y) / 96 * H, m = Math.min(1, Math.min(d, d2) / (e * 1.6)), a = m * m * (3 - 2 * m), i = (y * 64 + x) * 4; im.data[i] = 104; im.data[i + 1] = 168; im.data[i + 2] = 58; im.data[i + 3] = 118 * a; } q.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(cg, 0, 0, W, H); } const R2 = rnd(77); for (let i = 0; i < 40; i++) { const x = R2() * W, y = R2() * H, r = 80 + R2() * 160, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, R2() < 0.5 ? 'rgba(255,255,200,.10)' : 'rgba(0,40,0,.10)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); } }
+    if (ART.has('tex', 'grass')) {
+      // چمن نقاشی‌شده: پایه‌ی یکدست، لکه‌های بزرگ نور و سایه، بافت برگ خیلی ملایم؛ گل فقط چند دسته کنار دیوار و باغچه
+      g.fillStyle = '#5e9c42'; g.fillRect(0, 0, W, H);
+      const R2 = rnd(77), soft = (x, y, r, c) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, c); gr.addColorStop(1, c.replace(/[\d.]+\)$/, '0)')); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); };
+      g.globalAlpha = 0.34; g.fillStyle = mirrorPat(g, ART.get('tex', 'grass'), 0.95 * k); g.fillRect(0, 0, W, H); g.globalAlpha = 1;
+      g.fillStyle = 'rgba(92,156,66,.40)'; g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 70; i++) soft(R2() * W, R2() * H, (1.2 + R2() * 2.4) * S, R2() < 0.55 ? 'rgba(156,196,92,.30)' : 'rgba(34,98,62,.30)');
+      g.lineCap = 'round';
+      for (let c = 0; c < 420; c++) { // دسته‌های چمن: چند تیغه‌ی کشیده با ته تیره و نوک روشن
+        const cx = R2() * W, cy = R2() * H, n = 5 + (R2() * 5 | 0), up = R2() < 0.5;
+        for (let b = 0; b < n; b++) { const x = cx + (R2() - 0.5) * 34 * k, y = cy + (R2() - 0.5) * 16 * k, l = (9 + R2() * 11) * k, dx = (R2() - 0.5) * 12 * k; g.strokeStyle = up ? 'rgba(172,208,108,.36)' : 'rgba(34,92,48,.30)'; g.lineWidth = (2 + R2() * 1.6) * k; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + dx * 0.2, y - l * 0.6, x + dx, y - l); g.stroke(); }
+      }
+      const spots = []; for (let i = 0; i < 26; i++) { const e = R2(); spots.push(e < 0.7 ? [(R2() < 0.5 ? 0.35 + R2() * 0.6 : KZ.AW - 0.95 + R2() * 0.6), R2() * KZ.AH] : [R2() * KZ.AW, R2() < 0.5 ? 0.5 + R2() * 1.2 : KZ.AH - 1.7 + R2() * 1.2]); }
+      for (const [sx, sy] of spots) { const col = ['#ffffff', '#ffe27a', '#ffb7d2'][(R2() * 3) | 0]; for (let q = 0; q < 5; q++) { const x = (sx + (R2() - 0.5) * 0.9) * S, y = (sy + (R2() - 0.5) * 0.9) * S, r = (2.6 + R2() * 1.2) * k; g.fillStyle = 'rgba(20,70,20,.35)'; g.beginPath(); g.arc(x + 1.5 * k, y + 2.5 * k, r * 2, 0, 7); g.fill(); g.fillStyle = col; for (let m = 0; m < 5; m++) { g.beginPath(); g.arc(x + Math.cos(m * 1.257) * r, y + Math.sin(m * 1.257) * r, r * 0.82, 0, 7); g.fill(); } g.fillStyle = '#f0a020'; g.beginPath(); g.arc(x, y, r * 0.6, 0, 7); g.fill(); } }
+    }
     else paintGrass(g, W, H, R);
     const B = KZ.BR, rects = [[B[0] - 1, 4.5, 2, KZ.AH - 9], [B[1] - 1, 4.5, 2, KZ.AH - 9], [B[0] - 1, 5.6, B[1] - B[0] + 2, 1.8], [B[0] - 1, KZ.AH - 7.4, B[1] - B[0] + 2, 1.8], [8, 0.3, 2, 5.8], [8, KZ.AH - 6.1, 2, 5.8]];
     // سایه‌ی نرم دور مسیر روی چمن
@@ -128,7 +143,7 @@ function groundTexture() {
       g.save(); rrect(g, x * S, y * S, w * S, h * S, 6); g.clip();
       g.fillStyle = '#8c5530'; g.fillRect(x * S, y * S, w * S, h * S);
       const q = S / 2;
-      if (ART.has('tex', 'path')) { g.fillStyle = mirrorPat(g, ART.get('tex', 'path'), 0.17 * k); g.fillRect(x * S, y * S, w * S, h * S); g.globalCompositeOperation = 'multiply'; g.fillStyle = '#fff2e0'; g.fillRect(x * S, y * S, w * S, h * S); g.globalCompositeOperation = 'source-over'; } else for (let yy = Math.floor(y * 2) / 2; yy < y + h; yy += 0.5) for (let xx = Math.floor(x * 2) / 2; xx < x + w; xx += 0.5) {
+      if (ART.has('tex', 'path')) { g.fillStyle = mirrorPat(g, ART.get('tex', 'path'), 0.27 * k); g.fillRect(x * S, y * S, w * S, h * S); g.fillStyle = 'rgba(240,214,170,.34)'; g.fillRect(x * S, y * S, w * S, h * S); } else for (let yy = Math.floor(y * 2) / 2; yy < y + h; yy += 0.5) for (let xx = Math.floor(x * 2) / 2; xx < x + w; xx += 0.5) {
         const hz = ((Math.round(xx * 2) + Math.round(yy * 2)) % 2) === 0, px = xx * S, py = yy * S;
         for (let k = 0; k < 2; k++) {
           const v = 0.82 + R() * 0.3, bx = hz ? px + 1.5 : px + k * q / 2 + 1.5, by = hz ? py + k * q / 2 + 1.5 : py + 1.5, bw = hz ? q - 3 : q / 2 - 3, bh = hz ? q / 2 - 3 : q - 3;
@@ -151,37 +166,35 @@ const BEDS = [[5.6, 9, 2.4, 3.2], [10, 9, 2.4, 3.2], [5.6, 32 - 12.2, 2.4, 3.2],
 // باغچه‌ی برجسته: لبه‌ی سنگی، پرچین کوتاه، بوته و گل‌های رنگی (همه با نمونه‌سازی برای سرعت)
 function buildBeds(scene) {
   const curbs = new THREE.Group(), R = rnd(77);
-  const bush = new THREE.IcosahedronGeometry(0.2, 2), flower = new THREE.IcosahedronGeometry(0.07, 0);
-  { const p = bush.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const h = Math.sin(v.x * 41.3 + v.y * 17.1) * Math.cos(v.z * 37.7 - v.y * 23.9); v.multiplyScalar(0.86 + 0.22 * h); p.setXYZ(i, v.x, v.y, v.z); } bush.computeVertexNormals(); } // بوته‌ی ناصاف برگ‌دار به‌جای توپ صاف
-  const bushM = toon(new THREE.MeshStandardMaterial({ color: '#2f8f3a' }), 1.2), flM = toon(new THREE.MeshStandardMaterial({ color: '#ffffff' }), 1);
-  const nB = BEDS.length * 180, nF = BEDS.length * 340;
-  const bI = new THREE.InstancedMesh(bush, bushM, nB), fI = new THREE.InstancedMesh(flower, flM, nF);
-  const cols = ['#e8304a', '#ff7eb6', '#fff6e8', '#c8183a', '#ffd84a', '#ff9a5a'].map(c => new THREE.Color(c));
-  const shade = [new THREE.Color('#3f8f35'), new THREE.Color('#4fa23d'), new THREE.Color('#357d2e'), new THREE.Color('#5fb247')], hedge = [new THREE.Color('#1f6a2a'), new THREE.Color('#25742f')];
-  let ib = 0, iff = 0; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
-  const put = (px, pz, sc, sy, col, py) => { if (ib >= nB) return false; v.set(px, py, pz); s.set(sc, sc * sy, sc); q.setFromEuler(new THREE.Euler(0, R() * 6, 0)); m4.compose(v, q, s); bI.setMatrixAt(ib, m4); bI.setColorAt(ib, col); ib++; return true; };
-  for (const [x, y, w, h] of BEDS) {
+  // برگ: کره‌ی ناصاف با رنگ رأس (ته تیره، سر روشن) → حجم نرم بی‌نیاز به بافت
+  const leaf = new THREE.IcosahedronGeometry(1, 2);
+  { const p = leaf.attributes.position, v = new THREE.Vector3(), c = []; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const h = Math.sin(v.x * 9.3 + v.y * 4.1) * Math.cos(v.z * 8.7 - v.y * 5.9); v.multiplyScalar(0.92 + 0.12 * h); p.setXYZ(i, v.x, v.y, v.z); const t = Math.min(1, Math.max(0, v.y * 0.55 + 0.45 + h * 0.18)); c.push(0.34 + 0.66 * t, 0.40 + 0.60 * t, 0.42 + 0.5 * t); } leaf.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); leaf.computeVertexNormals(); }
+  // گل سرخ: گوی کوچک با دو حلقه گلبرگ (رنگ رأس: دل تیره‌تر)
+  const rose = new THREE.SphereGeometry(1, 10, 7); { const p = rose.attributes.position, c = []; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z), a = Math.atan2(z, x), w = 1 + 0.16 * Math.sin(a * 5 + r * 6); p.setXYZ(i, x * w, y * 0.72 - (r < 0.4 ? 0.12 : 0), z * w); const t = Math.min(1, r * 0.6 + 0.45); c.push(t, t * 0.92, t * 0.95); } rose.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); rose.computeVertexNormals(); }
+  const leafM = toon(new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true }), 1), roseM = toon(new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true }), 1);
+  const nL = BEDS.length * 110, nR = BEDS.length * 90, L = new THREE.InstancedMesh(leaf, leafM, nL), F = new THREE.InstancedMesh(rose, roseM, nR);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), col = new THREE.Color(); let il = 0, ir = 0;
+  const put = (x, y, z, sx, sy, sz, h, st, l) => { if (il >= nL) return; m4.compose(v.set(x, y, z), q.setFromEuler(e.set(0, R() * 6.28, 0)), s.set(sx, sy, sz)); L.setMatrixAt(il, m4); L.setColorAt(il++, col.setHSL(h, st, l)); };
+  BEDS.forEach(([x, y, w, h], bi) => {
     const cx = toX(x + w / 2), cz = toZ(y + h / 2);
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.24, h + 0.3), ART.has('tex', 'tile') ? M.tile : M.rim); curb.position.set(cx, 0.1, cz); curbs.add(curb);
-    const soil = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, h), M.soil); soil.position.set(cx, 0.21, cz); curbs.add(soil);
-    // پرچین شمشاد تیره و هم‌قد دور باغچه (باغ ایرانی)
-    const per = 2 * (w + h), step = 0.17;
-    for (let t = 0; t < per; t += step) {
-      let gx, gy; if (t < w) { gx = t; gy = 0; } else if (t < w + h) { gx = w; gy = t - w; } else if (t < 2 * w + h) { gx = w - (t - w - h); gy = h; } else { gx = 0; gy = h - (t - 2 * w - h); }
-      gx = Math.min(w - 0.13, Math.max(0.13, gx)); gy = Math.min(h - 0.13, Math.max(0.13, gy));
-      put(toX(x + gx), toZ(y + gy), 0.78 + R() * 0.12, 0.9, hedge[(R() * 2) | 0], 0.28);
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(w + 0.34, 0.26, h + 0.34), M.rim); curb.position.set(cx, 0.1, cz); curbs.add(curb);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.36, 0.1, h + 0.36), M.tile); band.position.set(cx, 0.1, cz); curbs.add(band);
+    const soil = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.06, h + 0.04), M.soil); soil.position.set(cx, 0.22, cz); curbs.add(soil);
+    // پرچین شمشاد کوتاه و یکدست دور باغچه
+    const nx = 8, nz = 11, hw = w / 2 - 0.16, hh = h / 2 - 0.16;
+    for (let i = 0; i < nx; i++) for (const k of [-1, 1]) put(cx - hw + 2 * hw * i / (nx - 1), 0.34, cz + k * hh, 0.21, 0.2, 0.19, 0.33 + R() * 0.02, 0.5, 0.27 + R() * 0.03);
+    for (let i = 1; i < nz - 1; i++) for (const k of [-1, 1]) put(cx + k * hw, 0.34, cz - hh + 2 * hh * i / (nz - 1), 0.19, 0.2, 0.21, 0.33 + R() * 0.02, 0.5, 0.27 + R() * 0.03);
+    // نقش باغ ایرانی: ردیف‌های منظم گل؛ حلقه‌ی بیرونی یک رنگ، میانه رنگ دیگر
+    const outer = bi % 3 === 0 ? '#ff5d8f' : '#f0304e', inner = bi % 3 === 0 ? '#ffe9ef' : '#ffc93c', gx = 4, gz = 6;
+    for (let a = 0; a < gx; a++) for (let b = 0; b < gz; b++) {
+      const px = cx + (a - (gx - 1) / 2) * 0.46 + (R() - 0.5) * 0.07, pz = cz + (b - (gz - 1) / 2) * 0.46 + (R() - 0.5) * 0.07, edge = a === 0 || b === 0 || a === gx - 1 || b === gz - 1, up = edge ? 0 : 0.09;
+      put(px, 0.34 + up, pz, 0.27, 0.23, 0.27, 0.27 + R() * 0.03, 0.55, 0.36 + R() * 0.05);
+      const n = 2 + (R() < 0.6 ? 1 : 0), a0 = R() * 6.28;
+      for (let k = 0; k < n && ir < nR; k++) { const an = a0 + k * 6.28 / n, r = 0.12; m4.compose(v.set(px + Math.cos(an) * r, 0.53 + up + R() * 0.03, pz + Math.sin(an) * r), q.setFromEuler(e.set((R() - 0.5) * 0.5, R() * 6.28, (R() - 0.5) * 0.5)), s.setScalar(0.082 + R() * 0.022)); F.setMatrixAt(ir, m4); F.setColorAt(ir++, col.set(edge ? outer : inner).multiplyScalar(0.92 + R() * 0.12)); }
     }
-    // بوته‌های گل سرخ درون، با پراکندگی ناهموار
-    for (let i = 0; i < 95; i++) {
-      const gx = 0.38 + R() * (w - 0.76), gy = 0.38 + R() * (h - 0.76), sc = 0.95 + R() * 0.6;
-      const px = toX(x + gx), pz = toZ(y + gy); if (!put(px, pz, sc, 0.8, shade[(R() * 4) | 0], 0.27 + R() * 0.05)) break;
-      const kn = R() < 0.85 ? 1 + ((R() * 3) | 0) : 0, col = cols[(R() * cols.length) | 0];   // هر بوته یک رنگ گل، چند گل
-      for (let k = 0; k < kn && iff < nF; k++) { const a = R() * 6.28, r = (0.05 + R() * 0.12) * sc; v.set(px + Math.cos(a) * r, 0.42 + sc * 0.1 + R() * 0.05, pz + Math.sin(a) * r); s.setScalar(0.9 + R() * 0.55); m4.compose(v, q, s); fI.setMatrixAt(iff, m4); fI.setColorAt(iff, col); iff++; }
-    }
-  }
-  bI.count = ib; fI.count = iff; bI.castShadow = true; bI.receiveShadow = true;
-  stylize(shadowAll(curbs)); scene.add(curbs); scene.add(bI); scene.add(fI);
-  addOutline(bI, 0.003);
+  });
+  L.count = il; F.count = ir; L.castShadow = true; L.receiveShadow = true;
+  stylize(shadowAll(curbs)); scene.add(curbs, L, F);
 }
 
 // ---------- سازه‌ها ----------
@@ -214,8 +227,8 @@ function mats() {
   M.soil = new THREE.MeshStandardMaterial({ color: '#4a3420', roughness: 1 });
   M.team = TEAM.map(t => new THREE.MeshStandardMaterial({ color: t.main, roughness: 0.6, side: THREE.DoubleSide }));
 }
-function shadowAll(o) { o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } }); addOutline(o, 0.0022); return o; }
-export function stylize(o, w) { toonify(o, 1.25); addOutline(o, w || 0.0032); return o; }
+function shadowAll(o) { o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } }); return o; }
+export function stylize(o, w) { toonify(o, 1.12); return o; }   // دورخط سیاه از سازه‌ها برداشته شد: شکل را نور و سایه می‌سازد
 
 function crenels(r, y, n, size) {
   const g = new THREE.Group();
@@ -281,13 +294,18 @@ function bldMat(src, side, kashi) {
     g.putImageData(d, 0, 0);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = src.map.flipY; t.anisotropy = 8; m.map = t;
   }
-  if (m.map) { m.map.anisotropy = 8; if (m.emissive) { m.emissive.setScalar(1); m.emissiveMap = m.map; m.emissiveIntensity = 0.18; } }
+  if (m.map) { m.map.anisotropy = 8; if (m.emissive) { m.emissive.setScalar(1); m.emissiveMap = m.map; m.emissiveIntensity = 0.1; } }
+  if (!kashi) { // درخت و سنگ: سبز شاداب به‌جای زیتونی کدر
+    m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+{ vec3 c = pow(diffuseColor.rgb, vec3(0.74)); float gr = smoothstep(-0.02, 0.08, c.g - c.b) * smoothstep(0.10, 0.0, c.r - c.g); float lt = dot(c, vec3(0.3, 0.6, 0.1)); c = mix(c * vec3(1.04, 1.0, 0.95), mix(vec3(0.05, 0.20, 0.10), vec3(0.36, 0.62, 0.20), smoothstep(0.15, 0.85, lt)), gr * 0.85); diffuseColor.rgb = clamp(c, 0.0, 1.0); }`); };
+    m.customProgramCacheKey = () => 'nat1'; m.needsUpdate = true;
+  }
   if (kashi) { // گنبد و کاشی سپاه: شبکه‌ی لوزی کاشی با بند زرین (به‌جای سطح صاف پلاستیکی)
     const red = side ? 1 : 0;
     m.onBeforeCompile = sh => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vKW;').replace('#include <project_vertex>', '#include <project_vertex>\nvKW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vKW;').replace('#include <map_fragment>', `#include <map_fragment>
-{ vec3 c = diffuseColor.rgb; float tm = ${red ? 'step(1.8 * c.g, c.r) * step(1.8 * c.b, c.r) * step(0.18, c.r)' : 'step(c.r + 0.06, c.g) * step(c.r + 0.03, c.b)'};
+{ vec3 c0 = diffuseColor.rgb; float tm0 = 1.0 - ${red ? 'step(1.8 * c0.g, c0.r) * step(1.8 * c0.b, c0.r) * step(0.18, c0.r)' : 'step(c0.r + 0.06, c0.g) * step(c0.r + 0.03, c0.b)'}; diffuseColor.rgb = mix(c0, clamp(pow(c0, vec3(0.70)) * vec3(1.10, 0.97, 0.84), 0.0, 1.0), tm0); vec3 c = c0; float tm = ${red ? 'step(1.8 * c.g, c.r) * step(1.8 * c.b, c.r) * step(0.18, c.r)' : 'step(c.r + 0.06, c.g) * step(c.r + 0.03, c.b)'};
   vec2 q = vec2(vKW.x + vKW.z, vKW.y * 1.7) * 2.4; float l = min(abs(fract(q.x + q.y) - 0.5), abs(fract(q.x - q.y) - 0.5));
   float ln = 1.0 - smoothstep(0.025, 0.06, l); vec2 cc = fract(vec2(q.x + q.y, q.x - q.y)) - 0.5; float dot0 = 1.0 - smoothstep(0.1, 0.32, length(cc));
   vec3 gold = vec3(0.93, 0.76, 0.36); c = mix(c * 0.86, c * 1.1 + 0.03, dot0); c = mix(c, gold * 0.92, ln * 0.6);
@@ -299,7 +317,7 @@ function bldMat(src, side, kashi) {
 }
 // سازه‌ی نقاشی‌گونه‌ی دیگر (مثل سربازخانه) با همان رنگ‌آمیزی سپاه؛ اگر مدلش نیامده null
 export function bldBuilding(key, side) { return BLD && BLD[key] ? bldObj(key, side) : null; }
-function bldObj(key, side) { const o = BLD[key].scene.clone(true); o.traverse(c => { if (c.isMesh) { c.material = bldMat(c.material, side, 1); c.castShadow = true; c.receiveShadow = true; } }); addOutline(o, 0.0022); return o; }
+function bldObj(key, side) { const o = BLD[key].scene.clone(true); o.traverse(c => { if (c.isMesh) { c.material = bldMat(c.material, side, 1); c.castShadow = true; c.receiveShadow = true; } }); return o; }
 // بلندترین سطح تخت نزدیک نقطه (برای جای کماندار روی بام)
 function flatTop(o, x, z) {
   o.updateMatrixWorld(true); const rc = new THREE.Raycaster(new THREE.Vector3(x, 40, z), new THREE.Vector3(0, -1, 0));
@@ -340,6 +358,32 @@ function bCitadel(side) {
   return g;
 }
 // ---------- طبیعت نقاشی‌گونه (Hunyuan3D-2 از طرح‌های مفهومی): models/t_*.glb، همه با نمونه‌سازی (یک فراخوان رسم برای هر نوع) ----------
+const DECOS = [];
+// فقط درخت و سنگی که در قاب همین دوربین است رسم شود (دوربین نبرد ثابت است)
+export function cullDeco(camera, bar) { // bar: سهم نوار کارت‌ها از پایین صفحه
+  const lo = -1.02 + 2 * (bar || 0);
+  camera.updateMatrixWorld(); camera.updateProjectionMatrix(); const v = new THREE.Vector3();
+  for (const im of DECOS) {
+    const A = im.userData.all, T = im.instanceMatrix.array; let n = 0;
+    im.userData.spots.forEach(([x, z, h], i) => {
+      let see = false; for (const [dx, dy] of [[0, 0], [0, h], [-h * 0.6, h * 0.6], [h * 0.6, h * 0.6]]) { v.set(x + dx, dy, z).project(camera); if (v.z < 1 && Math.abs(v.x) < 1.04 && v.y < 1 && v.y > lo) { see = true; break; } }
+      if (see) { for (let k = 0; k < 16; k++) T[n * 16 + k] = A[i * 16 + k]; n++; }
+    });
+    im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true;
+  }
+}
+// ادغام سازه‌های ثابت هم‌ماده در یک هندسه: صدها فراخوان رسم → چند ده
+export function plainGeo(src) { let g = src.index ? src.toNonIndexed() : src.clone(); for (const a in g.attributes) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a); g.morphAttributes = {}; for (const a in g.attributes) if (!(g.attributes[a].array instanceof Float32Array) || g.attributes[a].isInterleavedBufferAttribute) { const A = g.attributes[a], n = A.itemSize, f = new Float32Array(A.count * n); for (let i = 0; i < A.count; i++) for (let j = 0; j < n; j++) f[i * n + j] = A.getComponent(i, j); g.setAttribute(a, new THREE.BufferAttribute(f, n)); } return g; }
+function mergeStatic(scene, skip) {
+  scene.updateMatrixWorld(true); const by = new Map();
+  scene.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || skip.has(o) || skip.has(o.parent) || !o.visible || Array.isArray(o.material) || o.material.transparent || o.children.length || !o.userData || o.userData.live) return; if (!o.geometry.attributes.uv || !o.geometry.attributes.normal) return; const k = o.material.uuid + (o.receiveShadow ? 1 : 0); if (!by.has(k)) by.set(k, []); by.get(k).push(o); });
+  for (const L of by.values()) {
+    if (L.length < 2) continue;
+    const gs = L.map(o => plainGeo(o.geometry).applyMatrix4(o.matrixWorld));
+    let m; try { m = mergeGeometries(gs); } catch (e) { m = null; } if (!m) continue;
+    const M0 = new THREE.Mesh(m, L[0].material); M0.receiveShadow = L[0].receiveShadow; for (const o of L) o.parent.remove(o); scene.add(M0);
+  }
+}
 function decoInst(scene, a, list) {
   if (!a || !list.length) return;
   const src = a.scene; src.updateMatrixWorld(true);
@@ -350,7 +394,7 @@ function decoInst(scene, a, list) {
     if (!me.isMesh) return;
     const im = new THREE.InstancedMesh(me.geometry, bldMat(me.material, 0), list.length);
     list.forEach(([x, z, h, ry], i) => { const k = h / H; m4.compose(v.set(x, 0, z), q.setFromEuler(e.set(0, ry, 0)), s.set(k, k, k)).multiply(off).multiply(me.matrixWorld); im.setMatrixAt(i, m4); });
-    im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im);
+    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.userData.all = im.instanceMatrix.array.slice(); im.userData.spots = list.map(([x, z, h]) => [x, z, h]); DECOS.push(im); scene.add(im);
   });
 }
 function hasDeco(a) { return !!(a && a.t_chenar && !/[?&]old=1/.test(location.search)); }
@@ -450,6 +494,7 @@ export function makeRubble(side, big) {
 }
 
 // ---------- صحنه‌ی باغ ----------
+export const BAKE_W = 32, BAKE_H = 48; let BAKING = false; export function setBaking(v) { BAKING = v; }
 export function buildArena(scene, assets) {
   makeTextures(); mats(); setKK(assets); setBLD(assets);
   const AW = KZ.AW, AH = KZ.AH;
@@ -458,8 +503,16 @@ export function buildArena(scene, assets) {
   outer.rotation.x = -Math.PI / 2; outer.position.y = -0.05; outer.receiveShadow = true; scene.add(outer);
   // حاشیه‌ی سنگی و دیوار کوتاه
   const border = new THREE.Mesh(new THREE.BoxGeometry(AW + 1.0, 0.2, AH + 1.0), M.stone); border.position.y = -0.12; border.receiveShadow = true; scene.add(border);
-  const gtex = groundTexture(), gmat = new THREE.MeshStandardMaterial({ map: gtex, roughness: 0.92 });
-  try { gmat.normalMap = normalFromCanvas(gtex.image, 2.2); gmat.normalScale.set(1.0, 1.0); } catch (e) { }
+  const gtex = groundTexture(), gmat = new THREE.MeshStandardMaterial({ map: gtex, roughness: 0.95 });
+  try { gmat.normalMap = normalFromCanvas(gtex.image, 2.2); gmat.normalScale.set(0.55, 0.55); } catch (e) { }
+  // نور پخته (tools: public/bake.html): سایه‌ی نرم آفتاب و سایه‌ی کنج‌ها، از پیش حساب‌شده؛ برای گوشی رایگان است
+  const LM = !BAKING && ART.has('tex', 'lm') ? ART.get('tex', 'lm') : null;
+  if (LM) {
+    const c = gtex.image, g = c.getContext('2d'), px = LM.width / BAKE_W, py = LM.height / BAKE_H; g.globalCompositeOperation = 'multiply';
+    g.drawImage(LM, (BAKE_W - AW) / 2 * px, (BAKE_H - AH) / 2 * py, AW * px, AH * py, 0, 0, c.width, c.height); g.globalCompositeOperation = 'source-over'; gtex.needsUpdate = true;
+    const lt = new THREE.Texture(LM); lt.needsUpdate = true; lt.colorSpace = THREE.NoColorSpace;
+    const lp = new THREE.Mesh(new THREE.PlaneGeometry(BAKE_W, BAKE_H), new THREE.MeshBasicMaterial({ map: lt, transparent: true, blending: THREE.MultiplyBlending, premultipliedAlpha: true, depthWrite: false, toneMapped: false, fog: false })); lp.rotation.x = -Math.PI / 2; lp.position.y = -0.03; lp.renderOrder = -1; scene.add(lp);
+  }
   for (const [y0, y1] of [[0, KZ.P0], [KZ.P1, AH]]) {
     const geo = new THREE.PlaneGeometry(AW, y1 - y0); const uv = geo.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (y0 + (1 - uv.getY(i)) * (y1 - y0)) / AH);
@@ -472,10 +525,10 @@ export function buildArena(scene, assets) {
     const tTex = TEX.tile.clone(); tTex.wrapS = THREE.RepeatWrapping; tTex.repeat.set(Math.round(WL / 0.55), 1); tTex.needsUpdate = true;
     const tMat = new THREE.MeshStandardMaterial({ map: tTex, roughness: 0.4, metalness: 0.05 });
     const ms = new THREE.Shape(); // نیم‌رخ کنگره: پله‌پله با نوک تیز
-    ms.moveTo(-0.17, 0); ms.lineTo(0.17, 0); ms.lineTo(0.17, 0.12); ms.lineTo(0.11, 0.12); ms.lineTo(0.11, 0.22); ms.lineTo(0.05, 0.22); ms.lineTo(0, 0.32); ms.lineTo(-0.05, 0.22); ms.lineTo(-0.11, 0.22); ms.lineTo(-0.11, 0.12); ms.lineTo(-0.17, 0.12); ms.closePath();
-    const mGeo = new THREE.ExtrudeGeometry(ms, { depth: 0.26, bevelEnabled: false }); mGeo.translate(0, 0, -0.13);
-    const mz = []; for (let z = -WL / 2 + 0.3; z <= WL / 2 - 0.3; z += 0.46) { const pz = Math.round(z / 4) * 4; if (Math.abs(z - pz) > 0.5 || Math.abs(pz) > AH / 2 + 0.01) mz.push(z); }
-    const merl = new THREE.InstancedMesh(mGeo, new THREE.MeshStandardMaterial({ color: "#c27a4c", roughness: 0.85 }), mz.length * 2 + 2 * Math.ceil((AW + 1) / 0.46)); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2); let k = 0;
+    ms.moveTo(-0.26, 0); ms.lineTo(0.26, 0); ms.lineTo(0.26, 0.16); ms.lineTo(0.15, 0.16); ms.lineTo(0.15, 0.3); ms.lineTo(-0.15, 0.3); ms.lineTo(-0.15, 0.16); ms.lineTo(-0.26, 0.16); ms.closePath();
+    const mGeo = new THREE.ExtrudeGeometry(ms, { depth: 0.34, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 1 }); mGeo.translate(0, 0, -0.17);
+    const mz = []; for (let z = -WL / 2 + 0.3; z <= WL / 2 - 0.3; z += 0.8) { const pz = Math.round(z / 4) * 4; if (Math.abs(z - pz) > 0.5 || Math.abs(pz) > AH / 2 + 0.01) mz.push(z); }
+    const merl = new THREE.InstancedMesh(mGeo, new THREE.MeshStandardMaterial({ color: "#dcb988", roughness: 0.85 }), mz.length * 2 + 2 * Math.ceil((AW + 1) / 0.46)); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2); let k = 0;
     for (const sx of [-1, 1]) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, WL), wMat); wall.position.set(sx * wx, 0.3, 0); shadowAll(wall); scene.add(wall);
       const band = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.16, WL + 0.02), tMat); band.position.set(sx * wx, 0.42, 0); scene.add(band);
@@ -492,10 +545,10 @@ export function buildArena(scene, assets) {
         const band = new THREE.Mesh(new THREE.BoxGeometry(EL + 0.02, 0.16, 0.54), tM2); band.position.set(0, 0.42, sz * ez); scene.add(band);
         const plinth = new THREE.Mesh(new THREE.BoxGeometry(EL + 0.04, 0.1, 0.6), M.rim); plinth.position.set(0, 0.0, sz * ez); scene.add(plinth);
         const cap = new THREE.Mesh(new THREE.BoxGeometry(EL + 0.1, 0.08, 0.6), M.rim); cap.position.set(0, 0.69, sz * ez); shadowAll(cap); scene.add(stylize(cap, 0.002));
-        for (let x = -EL / 2 + 0.5; x <= EL / 2 - 0.5; x += 0.46) { m4.compose(new THREE.Vector3(x, 0.73, sz * ez), q0, new THREE.Vector3(1, 1, 1)); merl.setMatrixAt(k++, m4); }
+        for (let x = -EL / 2 + 0.5; x <= EL / 2 - 0.5; x += 0.8) { m4.compose(new THREE.Vector3(x, 0.73, sz * ez), q0, new THREE.Vector3(1, 1, 1)); merl.setMatrixAt(k++, m4); }
       }
     }
-    merl.count = k; merl.castShadow = true; scene.add(merl); addOutline(merl, 0.0022);
+    merl.count = k; merl.castShadow = true; scene.add(merl);
   }
   buildBeds(scene);
   const DECO = hasDeco(assets), decoPillars = DECO && buildDeco(scene, assets);
@@ -582,7 +635,7 @@ export function buildArena(scene, assets) {
   for (let z = -AH / 2 - 2; z <= AH / 2 + 2; z += 2.2) for (const sx of [-1, 1]) {
     const s = 0.85 + R() * 0.35; m4.compose(new THREE.Vector3(sx * (AW / 2 + 1.7 + R() * 0.3), 0, z + R() * 0.4), new THREE.Quaternion(), new THREE.Vector3(s, s, s)); if (n < 80) { cyMesh.setColorAt(n, new THREE.Color().setHSL(0.30 + R() * 0.05, 0.25 + R() * 0.2, 0.78 + R() * 0.22)); cyMesh.setMatrixAt(n++, m4); }
   }
-  cyMesh.count = n; cyMesh.castShadow = true; scene.add(cyMesh); addOutline(cyMesh, 0.003);
+  cyMesh.count = n; cyMesh.castShadow = true; scene.add(cyMesh);
   if (assets) {
     const place = (k, x, z, s, ry) => { const a = assets[k]; if (!a) return; const o = a.scene.clone(); o.position.set(x, 0, z); o.scale.setScalar(s); o.rotation.y = ry || 0; shadowAll(o); stylize(o, 0.0025); scene.add(o); };
     if (!KK) for (let i = 0; i < 18; i++) { const sx = R() < 0.5 ? -1 : 1; place(R() < 0.5 ? 'tree1' : 'tree2', sx * (AW / 2 + 4 + R() * 6), -AH / 2 + R() * AH, 1.4 + R() * 0.8, R() * 6); }
@@ -600,5 +653,7 @@ export function buildArena(scene, assets) {
       // چادر و بشکه‌ی KayKit از دوربین بالا جعبه‌ی زرد و سبز دیده می‌شد؛ چادر شاهانه‌ی نقاشی‌گونه (t_tent) جایش می‌آید
     }
   }
+  if (LM) scene.traverse(o => { if (o.isMesh) o.castShadow = false; });   // سایه‌ی سازه‌های ثابت پخته است؛ سایه‌ی زنده فقط برای یگان‌ها و برج‌ها
+  if (LM) mergeStatic(scene, new Set([water]));
   return { water, fountains };
 }
