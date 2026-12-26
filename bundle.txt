@@ -1,9 +1,9 @@
-v 9cecc8297045
-seq 1798199120157
+v b001542838b9
+seq 1798267997012
 sim 7
 minApp 13
 apk https://parhamnabavi1818-hub.github.io/nabard-bastani/apk/karzar.apk
-f 2e7145120bad9227 4282 index.html
+f 07eae16ecfa4f72d 4282 index.html
 f ac9d4a790a200c9e 3994 privacy.html
 f 512c8b83df15a015 691648 lib/three.module.min.js
 f 72125f26c5decd82 110273 lib/addons/loaders/GLTFLoader.js
@@ -28,7 +28,7 @@ f aac80f018318fc25 45000 src/economy.js
 f 8244a0b446877a03 44771 src/gfx.js
 f 53730f1128572820 20505 src/hud.js
 f c0998ccbd3f5fd6b 70631 src/localsrv.js
-f 4754270fa7ab1315 105923 src/main.js
+f b5a1c4640cae63f0 108449 src/main.js
 f 81f44a5913836e9e 84548 src/meta.css
 f f0d23dd4d14b6b96 133335 src/meta.js
 f 0281f73a8097ded4 13394 src/props2.js
@@ -37,7 +37,7 @@ f 139958b3ca9f0de3 9673 src/spells.js
 f 3102407cf7f09b18 38746 src/style.css
 f e2cf1ef64e305c1d 5032 src/style3d.js
 f 62580821244281e7 43055 src/units.js
-f 8612514a5206ec2f 54268 src/world.js
+f aadad55403a60fee 55003 src/world.js
 f 678ebb7117a4b26b 88009 models/anim_human.glbz
 f ab3f3905468d6f35 185648 models/gordafarid.glbz
 f b6283d59302871a2 111833 models/yeti.glbz

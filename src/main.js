@@ -121,11 +121,24 @@ function ringFx(x, z, r, color, life) {
   addFx(m, life || 0.5, (f, dt, k) => { m.scale.setScalar(r * (0.3 + k * 0.7)); m.material.opacity = 1 - k; });
 }
 let shake = 0;
+const headY = k => { const l = LOOK[k]; return l ? (l.h || 2.6) + (l.fly || 0) : 2.6; };
 const pops = [];   // عددهای آسیب شناور
 // ضربه‌های پشت‌سرهم به یک هدف در یک عدد جمع می‌شوند (به‌جای عددهای روی هم)
 function pop(x, y, z, txt, col, big, id, amt) {
-  if (id != null) { const q = pops.find(p => p.id === id && p.t < 0.55); if (q) { q.sum += amt; q.txt = fa(Math.round(q.sum)); q.t = 0.05; if (q.sum >= 300) { q.big = true; q.col = '#ffb040'; } return; } }
-  if (pops.length > 40) pops.shift(); pops.push({ x, y, z, txt, col, big, t: 0, id, sum: amt || 0 });
+  if (id != null) { const q = pops.find(p => p.id === id && p.t < 0.55 && p.n === 1); if (q) { q.sum += amt; q.txt = fa(Math.round(q.sum)); q.t = 0.05; if (q.sum >= 300) { q.big = true; q.col = '#ffc24a'; } return; } }
+  // ضربه‌ی گروهی: چند یگان کنار هم با یک مقدار = یک عدد با «×۴»، نه چهار عدد روی هم
+  if (amt) { const q = pops.find(p => p.t < 0.12 && p.sum === amt && Math.abs(p.x - x) < 2.6 && Math.abs(p.z - z) < 2.6); if (q) { q.n++; q.txt = fa(Math.round(amt)) + ' ×' + fa(q.n); return; } }
+  if (pops.length > 24) pops.shift(); pops.push({ x, y, z, txt, col, big, t: 0, id, sum: amt || 0, n: 1, off: 0 });
+}
+// هر عدد یک بار روی بوم خودش کشیده می‌شود: محوشدن تمیز (بدون قهوه‌ای‌شدن) و سبک‌تر برای گوشی
+function popArt(p) {
+  const fs = (p.big ? 19 : 15) * (W / 420), key = p.txt + p.col + fs + dpr; if (p.key === key) return p; p.key = key;
+  const c = p.cv || (p.cv = document.createElement('canvas')), g = c.getContext('2d'), font = '900 ' + fs + 'px Estedad, Vazirmatn, sans-serif';
+  g.font = font; p.w = g.measureText(p.txt).width + 8; p.h = fs * 1.5; c.width = Math.ceil(p.w * dpr); c.height = Math.ceil(p.h * dpr);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.direction = 'rtl';
+  g.lineWidth = 3.4; g.strokeStyle = '#2a1006'; g.strokeText(p.txt, p.w / 2, p.h / 2);
+  const gr = g.createLinearGradient(0, p.h * 0.2, 0, p.h * 0.8); gr.addColorStop(0, p.big ? '#fff2b8' : '#ffffff'); gr.addColorStop(1, p.big ? '#ff9e2c' : '#f0dfc4'); g.fillStyle = p.col === '#ffffff' || p.big ? gr : p.col; g.fillText(p.txt, p.w / 2, p.h / 2);
+  return p;
 }
 const beamGeo = new THREE.CylinderGeometry(0.55, 0.9, 7, 20, 1, true); beamGeo.translate(0, 3.5, 0);
 function beam(x, z, color) {
@@ -185,7 +198,7 @@ function viewFor(e) {
   if (v) return v;
   if (e.c.kind === 'tower') return null;
   if (e.c.kind === 'building') v = makeBuilding(e); else { const u = e.c.hero ? makeHero(heroCfg[e.side] || { t: e.c.hk, c: '#2f5fd0', a: '#b87333' }, e.side) : makeUnit(e.key, e.side); if (!u) return null; v = u; }
-  v.root.position.set(toX(e.x), 0, toZ(e.y));
+  v.key = e.key; v.root.position.set(toX(e.x), 0, toZ(e.y));
   if (e.c.kind !== 'building') GFX.attachBlob(v.root, Math.max(0.7, (e.r || 0.4) * 2.1));
   scene.add(v.root); V.set(e.id, v);
   return v;
@@ -421,7 +434,7 @@ function onEvents(ev) {
         else if (e.k === 'fire' || e.k === 'fireb') burst(toX(e.x), 0.6, toZ(e.y), 8, '#ffb03a', 3, 0.4, 0.4, sprites.glow, true, -1);
         else burst(toX(e.x), 0.5, toZ(e.y), 3, '#e8d9b0', 2, 0.15, 0.25, sprites.spark, false, 6);
         break;
-      case 'hit': { const v = V.get(e.id); if (v) { v.flashT = 0.16; if (!v.building && !v.dying && tNow - (v.hitAt ?? -9) > 0.35) { v.hitK = 1; v.hitAt = tNow; } } if (mode !== 'demo' && e.a > 0 && (e.bld || e.a >= 150)) pop(toX(e.x) + (Math.random() - 0.5) * 0.8, e.bld ? 3.6 : 2.6, toZ(e.y), fa(Math.round(e.a)), e.a >= 300 ? '#ffb040' : '#ffffff', e.a >= 300, e.id, e.a); if (e.a >= 80) flash(toX(e.x), e.bld ? 2 : 1.1, toZ(e.y), e.a >= 300 ? 1.6 : 0.9, '#fff6d0', 0.18); } break;
+      case 'hit': { const v = V.get(e.id); if (v) { v.flashT = 0.16; if (!v.building && !v.dying && tNow - (v.hitAt ?? -9) > 0.35) { v.hitK = 1; v.hitAt = tNow; } } if (mode !== 'demo' && e.a > 0 && (e.bld || e.a >= 150)) pop(toX(e.x) + (Math.random() - 0.5) * 0.8, e.bld ? 2 : headY(v && v.key) + 0.7, toZ(e.y), fa(Math.round(e.a)), e.a >= 300 ? '#ffc24a' : '#ffffff', e.a >= 300, e.id, e.a); if (e.a >= 80) flash(toX(e.x), e.bld ? 2 : 1.1, toZ(e.y), e.a >= 300 ? 1.6 : 0.9, '#fff6d0', 0.18); } break;
       case 'die': if (e.k !== 'tower' && e.k !== 'citadel') { smoke(toX(e.x), toZ(e.y), 7, 0.9, '#e8e0d0'); burst(toX(e.x), 0.8, toZ(e.y), 8, '#d8c8ff', 2, 0.22, 0.8, sprites.spark, true, -2.5); } break;
       case 'tower': { if (mode === 'battle') GFX.flash(0.8); GFX.light(toX(e.x), 2.5, toZ(e.y), '#ffb060', 9, 11, 0.8); const tw = towerV[1 - e.side] && towerV[1 - e.side][2]; if (tw && tw.hero) tw.hero.cheer = tNow + 2.5; if (mode === 'battle' && !e.citadel) botEmote(e.side === 1 ? [2, 3, 6] : [1, 0, 7], 0.6); }
         debris(toX(e.x), toZ(e.y), 22, 2.5); flash(toX(e.x), 2.5, toZ(e.y), 6, '#ffd890', 0.5); ringFx(toX(e.x), toZ(e.y), 4, '#fff0c0', 0.7); shake = 1.2; smoke(toX(e.x), toZ(e.y), 26, 2.5, '#7a6a5a'); burst(toX(e.x), 1.5, toZ(e.y), 30, '#c27a45', 7, 0.35, 1.2, sprites.smoke, false, 9); break;
@@ -449,34 +462,41 @@ function onEvents(ev) {
 
 // ---------- نوار جان (لایه‌ی دوبعدی) ----------
 const v3 = new THREE.Vector3();
-function drawOverlay() {
+function pill(x, y, w, h) { const r = Math.min(h / 2, w / 2); octx.beginPath(); octx.moveTo(x + r, y); octx.arcTo(x + w, y, x + w, y + h, r); octx.arcTo(x + w, y + h, x, y + h, r); octx.arcTo(x, y + h, x, y, r); octx.arcTo(x, y, x + w, y, r); octx.closePath(); }
+const barLag = new WeakMap(); // جانِ تازه‌ازدست‌رفته چند لحظه روشن می‌ماند
+function drawOverlay(dt) {
   octx.setTransform(dpr, 0, 0, dpr, 0, 0); octx.clearRect(0, 0, W, H);
   if (!B) return;
-  const bar = (x, y, z, w, h, frac, side, num) => {
-    v3.set(x, y, z).project(camera); const sx = (v3.x + 1) / 2 * W, sy = (1 - v3.y) / 2 * H;
-    octx.fillStyle = 'rgba(15,8,4,.75)'; octx.fillRect(sx - w / 2 - 1.5, sy - 1.5, w + 3, h + 3);
-    octx.fillStyle = side !== ME ? '#ff6b5b' : '#38d6c4'; octx.fillRect(sx - w / 2, sy, w * Math.max(0, frac), h);
-    octx.fillStyle = 'rgba(255,255,255,.28)'; octx.fillRect(sx - w / 2, sy, w * Math.max(0, frac), h * 0.4);
-    if (num) { octx.font = '800 ' + Math.max(10, h * 1.25) + 'px Vazirmatn, sans-serif'; octx.textAlign = 'center'; octx.lineWidth = 3; octx.strokeStyle = 'rgba(0,0,0,.75)'; octx.strokeText(num, sx, sy - 3); octx.fillStyle = '#fff'; octx.fillText(num, sx, sy - 3); }
+  const bar = (x, y, z, w, h, frac, side, num, ent) => {
+    v3.set(x, y, z).project(camera); const sx = (v3.x + 1) / 2 * W, sy = (1 - v3.y) / 2 * H, L = sx - w / 2; frac = Math.max(0, Math.min(1, frac));
+    let lag = barLag.get(ent); lag = lag === undefined || lag < frac ? frac : Math.max(frac, lag - dt * (0.25 + (lag - frac) * 2)); barLag.set(ent, lag);
+    octx.fillStyle = 'rgba(24,12,6,.88)'; pill(L - 1.5, sy - 1.5, w + 3, h + 3); octx.fill();
+    if (lag > frac + 0.004) { octx.fillStyle = '#fff0c8'; pill(L, sy, w * lag, h); octx.fill(); }
+    if (frac > 0) { octx.fillStyle = side !== ME ? '#f4513f' : '#27cbb8'; pill(L, sy, w * frac, h); octx.fill(); octx.fillStyle = 'rgba(255,255,255,.38)'; pill(L + 1, sy + h * 0.12, Math.max(0, w * frac - 2), h * 0.32); octx.fill(); }
+    if (num) { octx.font = '800 ' + Math.max(10, h * 1.25) + 'px Vazirmatn, sans-serif'; octx.textAlign = 'center'; octx.lineJoin = 'round'; octx.lineWidth = 3; octx.strokeStyle = 'rgba(0,0,0,.75)'; octx.strokeText(num, sx, sy - 3); octx.fillStyle = '#fff'; octx.fillText(num, sx, sy - 3); }
   };
   const unitPx = W / 22;
   for (const s of [0, 1]) for (const t of towerV[s]) {
     if (t.e.hp <= 0) continue;
     const big = t.e.key === 'citadel';
-    bar(t.g.position.x, big ? 6.1 : 4.2, t.g.position.z, unitPx * (big ? 3.0 : 2.2), Math.max(6, unitPx * 0.28), t.e.hp / t.e.max, s, fa(Math.ceil(t.e.hp)));
-  }
-  for (let i = pops.length - 1; i >= 0; i--) {
-    const p = pops[i]; p.t += 1 / 60; if (p.t > 0.9) { pops.splice(i, 1); continue; }
-    v3.set(p.x, p.y + p.t * 1.6, p.z).project(camera); const sx = (v3.x + 1) / 2 * W, sy = (1 - v3.y) / 2 * H;
-    const sc = p.t < 0.12 ? 0.6 + p.t / 0.12 * 0.7 : 1.3 - Math.min(0.3, (p.t - 0.12) * 1.5), fs = (p.big ? 24 : 17) * sc * (W / 420);
-    octx.globalAlpha = p.t > 0.6 ? 1 - (p.t - 0.6) / 0.3 : 1; octx.font = '900 ' + fs + 'px Estedad, Vazirmatn, sans-serif'; octx.textAlign = 'center';
-    octx.lineWidth = 4; octx.strokeStyle = '#2a1006'; octx.strokeText(p.txt, sx, sy); octx.fillStyle = p.col; octx.fillText(p.txt, sx, sy); octx.globalAlpha = 1;
+    bar(t.g.position.x, big ? 6.1 : 4.2, t.g.position.z, unitPx * (big ? 3.0 : 2.2), Math.max(6, unitPx * 0.28), t.e.hp / t.e.max, s, fa(Math.ceil(t.e.hp)), t.e);
   }
   for (const e of B.ents) {
     if (e.c.kind === 'tower' || (e.hp >= e.max && e.c.kind !== 'building')) continue;
     const v = V.get(e.id); if (!v) continue;
-    const hh = (LOOK[e.key] && (LOOK[e.key].h || 2.6) + (LOOK[e.key].fly || 0)) || 2.6;
-    bar(v.root.position.x, hh + 0.35, v.root.position.z, unitPx * Math.max(0.9, e.r * 1.6), Math.max(3, unitPx * 0.13), e.hp / e.max, e.side);
+    const hh = headY(e.key);
+    bar(v.root.position.x, hh + 0.35, v.root.position.z, unitPx * Math.max(0.9, e.r * 1.6), Math.max(3, unitPx * 0.13), e.hp / e.max, e.side, null, e);
+  }
+  // عددهای ضربه: بالای سر، با جاخالی از هم
+  const put = [];
+  for (let i = 0; i < pops.length; i++) {
+    const p = pops[i]; p.t += dt; if (p.t > 0.85) { pops.splice(i--, 1); continue; }
+    popArt(p); v3.set(p.x, p.y + (1 - Math.pow(1 - Math.min(1, p.t / 0.85), 2)) * 1.1, p.z).project(camera);
+    const sx = (v3.x + 1) / 2 * W, sy = (1 - v3.y) / 2 * H, hh = p.h * 0.72; let want = 0;
+    for (const q of put) if (Math.abs(q.x - sx) < (q.w + p.w) / 2 - 4 && Math.abs(q.y - (sy - want)) < hh) want = sy - q.y + hh;
+    p.off = p.t <= dt * 1.5 ? want : p.off + (want - p.off) * Math.min(1, dt * 14);
+    const y = sy - p.off, sc = p.t < 0.1 ? 0.7 + p.t / 0.1 * 0.5 : Math.max(1, 1.2 - (p.t - 0.1) * 2); put.push({ x: sx, y, w: p.w });
+    octx.globalAlpha = p.t > 0.62 ? Math.max(0, 1 - (p.t - 0.62) / 0.23) : 1; octx.drawImage(p.cv, sx - p.w * sc / 2, y - p.h * sc / 2, p.w * sc, p.h * sc); octx.globalAlpha = 1;
   }
 }
 
@@ -516,7 +536,7 @@ function frame(ts) {
   if (covered && frameN % 6) return;
   GFX.update(dt, towerV);
   GFX.render();
-  drawOverlay();
+  drawOverlay(dt);
 }
 let restartAt = 0, countdown = 0, hud = null;
 // ---------- پیش‌نمایش سه‌بعدی قهرمان در نیم‌رخ (بوم جدا، فقط تا وقتی پنجره باز است) ----------
